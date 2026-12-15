@@ -21,7 +21,10 @@ def step_extract(fetched_at: datetime) -> int:
 
 
 def step_silver(fetched_at: datetime) -> int:
-    """TODO (GĐ 1): bronze_to_silver cho các ngày bị ảnh hưởng (hôm qua, hôm nay, các ngày dự báo)."""
+    """TODO (GĐ 1): bronze_to_silver cho các ngày bị ảnh hưởng.
+
+    Gồm hôm qua, hôm nay và các ngày dự báo.
+    """
     raise NotImplementedError
 
 

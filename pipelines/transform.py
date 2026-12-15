@@ -1,4 +1,7 @@
-"""Transform: bronze (JSON) -> silver (Parquet, bảng dài, mỗi (location_id, observed_at) một dòng)."""
+"""Transform: bronze (JSON) -> silver (Parquet, bảng dài).
+
+Mỗi (location_id, observed_at) một dòng.
+"""
 
 from __future__ import annotations
 
