@@ -1,0 +1,49 @@
+from datetime import UTC, date, datetime, timedelta, timezone
+
+import pytest
+
+from pipelines import storage
+from pipelines.config import get_settings
+
+
+@pytest.fixture
+def lake(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAKE_PATH", tmp_path.as_posix())
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def test_bronze_path_uses_utc_fetch_date(lake):
+    vn = timezone(timedelta(hours=7))
+    fetched_at = datetime(2026, 12, 16, 6, 30, tzinfo=vn)  # = 2026-12-15 23:30 UTC
+    path = storage.bronze_path("air_quality", "ha_noi", fetched_at)
+    assert path.endswith("bronze/air_quality/fetch_date=2026-12-15/ha_noi_20261215T233000Z.json")
+
+
+def test_bronze_path_rejects_naive_datetime(lake):
+    with pytest.raises(ValueError):
+        storage.bronze_path("air_quality", "ha_noi", datetime(2026, 12, 15, 9))
+
+
+def test_silver_partition_path(lake):
+    path = storage.silver_partition_path("air_quality", date(2026, 12, 15))
+    assert path.endswith("silver/air_quality/date=2026-12-15/part-0.parquet")
+
+
+def test_json_roundtrip(lake):
+    path = storage.bronze_path("weather", "hue", datetime(2026, 12, 15, tzinfo=UTC))
+    storage.write_json(path, {"hourly": {"time": ["2026-12-15T00:00"]}})
+    assert storage.read_json(path)["hourly"]["time"] == ["2026-12-15T00:00"]
+    assert storage.list_files(storage.join(storage.lake_root(), "bronze"), "*.json") == [path]
+
+
+def test_remote_lake_not_supported_yet(monkeypatch):
+    monkeypatch.setenv("LAKE_PATH", "s3://lake")
+    get_settings.cache_clear()
+    try:
+        assert storage.lake_root() == "s3://lake"
+        with pytest.raises(NotImplementedError):
+            storage.read_json("s3://lake/x.json")
+    finally:
+        get_settings.cache_clear()

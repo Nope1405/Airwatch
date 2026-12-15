@@ -1,0 +1,21 @@
+[project]
+name = "airwatch-vn"
+version = "0.1.0"
+description = "Theo dõi, phân tích và cảnh báo chất lượng không khí cho các tỉnh thành Việt Nam"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["notebooks", "dbt"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["pipelines/tests", "app/tests"]
+addopts = "-q"
+markers = [
+    "integration: cần database thật (TEST_DB_URL)",
+]

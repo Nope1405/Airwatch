@@ -1,0 +1,14 @@
+# Repo dùng chung cho máy Windows (không Docker) và container Linux.
+# Lưu mọi file văn bản với đuôi dòng LF để script/Dockerfile không lỗi CRLF trong container.
+* text=auto eol=lf
+
+# Script chỉ chạy trên Windows giữ CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# File nhị phân
+*.parquet binary
+*.png binary
+*.jpg binary
+*.jar binary

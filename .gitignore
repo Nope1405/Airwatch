@@ -1,0 +1,40 @@
+# --- Bí mật & môi trường ---
+.env
+.env.*
+!.env.example
+.venv*/
+venv/
+
+# --- Dữ liệu (data lake local) - KHÔNG commit ---
+data/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- dbt ---
+dbt/airwatch/target/
+dbt/airwatch/logs/
+dbt/airwatch/dbt_packages/
+dbt/**/profiles.yml
+!dbt/**/profiles.example.yml
+
+# --- Editor / OS ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+.DS_Store
+*.log
