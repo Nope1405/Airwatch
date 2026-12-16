@@ -1,6 +1,7 @@
-"""Chạy pipeline theo giờ: extract -> silver -> load -> dbt build -> cảnh báo.
+﻿"""Chạy pipeline theo giờ: extract -> silver (-> load -> dbt build -> cảnh báo ở các GĐ sau).
 
-Windows Task Scheduler gọi:  .venv\\Scripts\\python.exe -m pipelines.run
+Chạy tay:              python -m pipelines.run
+Task Scheduler gọi:    scripts/run_hourly.ps1 (ghi log vào logs/)
 GĐ 4: Airflow DAG gọi lại đúng các hàm bước bên dưới, nên giữ mỗi bước là một hàm thuần.
 """
 
@@ -9,62 +10,51 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+
+from pipelines.extract import extract_hourly, load_locations
+from pipelines.transform import bronze_files_to_silver
 
 log = logging.getLogger("airwatch.run")
 
 
-def step_extract(fetched_at: datetime) -> int:
-    """TODO (GĐ 1): load_locations -> extract_air_quality + extract_weather. Trả số file."""
-    raise NotImplementedError
+def step_extract(fetched_at: datetime, client: httpx.Client | None = None) -> list[str]:
+    return extract_hourly(load_locations(), fetched_at, client=client)
 
 
-def step_silver(fetched_at: datetime) -> int:
-    """TODO (GĐ 1): bronze_to_silver cho các ngày bị ảnh hưởng.
-
-    Gồm hôm qua, hôm nay và các ngày dự báo.
-    """
-    raise NotImplementedError
+def step_silver(bronze_paths: list[str]) -> dict[str, int]:
+    return bronze_files_to_silver(bronze_paths)
 
 
-def step_load(fetched_at: datetime) -> int:
-    """TODO (GĐ 2): upsert silver -> staging."""
-    raise NotImplementedError
+# TODO (GĐ 2): step_load (upsert silver -> staging), step_dbt (dbt build)
+# TODO (GĐ 3): step_alerts (kiểm tra freshness -> gửi cảnh báo)
 
 
-def step_dbt(fetched_at: datetime) -> int:
-    """TODO (GĐ 2): subprocess chạy `dbt build` (venv .venv-dbt), lỗi thì raise."""
-    raise NotImplementedError
-
-
-def step_alerts(fetched_at: datetime) -> int:
-    """TODO (GĐ 3): kiểm tra freshness -> gửi cảnh báo. Trả số cảnh báo đã gửi."""
-    raise NotImplementedError
-
-
-# Bật dần từng bước khi làm xong giai đoạn tương ứng.
-STEPS: list[tuple[str, Callable[[datetime], int]]] = [
-    ("extract", step_extract),
-    ("silver", step_silver),
-    # ("load", step_load),
-    # ("dbt", step_dbt),
-    # ("alerts", step_alerts),
-]
-
-
-def run_hourly() -> None:
+def run_hourly(client: httpx.Client | None = None) -> dict[str, Any]:
+    """Một lần chạy. Trả thống kê để log (và sau này ghi vào bảng pipeline_runs)."""
     fetched_at = datetime.now(UTC).replace(microsecond=0)
-    log.info("Bắt đầu run fetched_at=%s", fetched_at.isoformat())
-    for name, fn in STEPS:
-        started = time.perf_counter()
-        count = fn(fetched_at)
-        log.info("step=%s rows=%s seconds=%.1f", name, count, time.perf_counter() - started)
-    log.info("Xong run fetched_at=%s", fetched_at.isoformat())
+    stats: dict[str, Any] = {"fetched_at": fetched_at.isoformat()}
+    log.info("Bắt đầu run fetched_at=%s", stats["fetched_at"])
+
+    started = time.perf_counter()
+    paths = step_extract(fetched_at, client)
+    stats["bronze_files"] = len(paths)
+    stats["extract_seconds"] = round(time.perf_counter() - started, 1)
+
+    started = time.perf_counter()
+    stats["silver_rows"] = step_silver(paths)
+    stats["silver_seconds"] = round(time.perf_counter() - started, 1)
+
+    log.info("Xong run: %s", stats)
+    return stats
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # URL quá dài, extract đã log gọn
     try:
         run_hourly()
     except Exception:

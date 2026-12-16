@@ -35,3 +35,36 @@ Mỗi quyết định một mục: **Quyết định · Lý do · Hệ quả**. 
 ## D8 – Danh sách địa điểm
 - **Quyết định:** 34 đơn vị hành chính cấp tỉnh sau sắp xếp 2025, mỗi tỉnh lấy toạ độ trung tâm hành chính (`seeds/locations.csv`). `region` dùng mã không dấu: `Bac`, `Trung`, `Nam` (Tây Nguyên xếp vào `Trung`).
 - **Việc cần làm:** Đối chiếu tên tỉnh và trung tâm hành chính với nguồn chính thức, rồi đánh dấu đã kiểm tra tại đây. Toạ độ là giá trị gần đúng đến cấp thành phố.
+
+---
+Các quyết định dưới đây chốt ở đầu GĐ 1 (2026-12-16), dựa trên bằng chứng trong `docs/data_exploration.md`.
+
+## D9 – Gọi 34 tỉnh trong một request (thay D6)
+- **Quyết định:** Mỗi endpoint gọi một request chứa cả 34 toạ độ. Phản hồi là danh sách cùng thứ tự gửi đi; ghép `location_id` theo thứ tự rồi **kiểm tra độ lệch toạ độ** (> 25 km thì coi là sai thứ tự và dừng). Bronze vẫn ghi **một file cho mỗi tỉnh**.
+- **Lý do:** Ít HTTP request hơn 34 lần; quota vẫn tính theo số toạ độ nên không tiết kiệm lượt, nhưng giảm thời gian chạy và số lần có thể lỗi mạng. Phản hồi không có id tỉnh (data_exploration, Air Quality mục 6).
+- **Hệ quả:** Một tỉnh lỗi thì cả request lỗi; retry ở cấp request.
+
+## D10 – Nguồn và mô hình
+- Không khí: `air-quality-api`, `domains=cams_global`, `cell_selection=land`.
+- Thời tiết hằng giờ: Forecast API với **`models=ecmwf_ifs`** (ở Việt Nam trùng hoàn toàn với `best_match`, nhưng đặt tường minh để không đổi khi Open-Meteo đổi cách chọn).
+- Backfill thời tiết: Archive API với **`models=era5`** (nhất quán cho phân tích dài hạn; Archive mặc định trộn cả dữ liệu dự báo).
+- Cấu hình được qua `.env` (`AIR_QUALITY_DOMAIN`, `FORECAST_MODEL`, `ARCHIVE_MODEL`).
+
+## D11 – Cửa sổ lấy dữ liệu mỗi giờ
+- Không khí: `past_days=1`, `forecast_days=5` → lỡ vài giờ (máy tắt, API lỗi) thì lần sau tự lấy bù hôm qua.
+- Thời tiết: `past_days=7`, `forecast_days=3` → phủ khoảng trễ ~6 ngày của ERA5 (data_exploration, Archive). Tổng 10 ngày < 2 tuần nên vẫn tính 1 lượt mỗi tỉnh.
+- Quota mỗi giờ: 34 + 34 = 68 lượt → ~1.632 lượt/ngày.
+
+## D12 – Silver: gộp tăng dần, giữ giá trị khác null mới nhất
+- **Quyết định:** Mỗi lần chạy, các file bronze mới được chuyển thành bảng dài rồi **gộp vào partition silver của từng ngày** (đọc partition cũ + dữ liệu mới → khử trùng lặp → ghi đè cả partition, ghi file tạm rồi đổi tên).
+- Khử trùng lặp theo `(location_id, observed_at)`: với **từng cột**, lấy **giá trị khác null** của dòng có độ ưu tiên nguồn cao nhất, rồi `fetched_at` mới nhất. Ưu tiên: `weather_archive` (2) > `weather_forecast` = `air_quality` (1).
+- **Lý do:** Cuối chuỗi dự báo có các giờ null (data_exploration, Air Quality mục 2), không được ghi đè giá trị đã có bằng null. ERA5 phải thay dữ liệu dự báo khi có, để chuỗi lịch sử đồng nhất.
+- **Hệ quả:** Chạy lại cùng dữ liệu cho ra đúng partition cũ (idempotent). Dòng mà mọi chỉ số đều null bị bỏ (ví dụ không khí trước 2022-08-04). Có cột `source` để biết dòng lấy từ đâu.
+
+## D13 – Làm sạch giá trị
+- Giá trị ngoài khoảng hợp lệ được đổi thành null (không bỏ cả dòng): nồng độ chất, AQI, lượng mưa, tốc độ gió ≥ 0; độ ẩm 0–100; hướng gió 0–360; nhiệt độ −60…60 °C.
+
+## D14 – Backfill theo khối và tự giãn nhịp theo quota
+- **Quyết định:** Backfill chia khoảng ngày thành các khối (mặc định 31 ngày), mỗi khối một request cho 34 tỉnh. Ước tính số lượt mỗi khối theo cách Open-Meteo đếm (`số tỉnh × max(1, số ngày/14) × max(1, số biến/10)`), rồi **nghỉ giữa các khối** để không vượt ~4.500 lượt/giờ (giới hạn 5.000). Có `--dry-run` để xem ước tính trước.
+- Không khí bắt đầu sớm nhất `2022-08-04`.
+- **Hệ quả:** Backfill toàn bộ (~7.800 lượt) không chạy xong trong một ngày cùng với lịch hằng giờ → chia theo khoảng ngày, chạy trong ≥ 2 ngày.

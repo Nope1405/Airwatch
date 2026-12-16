@@ -30,9 +30,14 @@ class Settings(BaseSettings):
     display_timezone: str = "Asia/Ho_Chi_Minh"
 
     # Gọi API
-    http_timeout_seconds: float = 30
+    http_timeout_seconds: float = 60
     http_max_retries: int = 5
     requests_per_second: float = 2
+
+    # Nguồn và mô hình (decisions.md D10)
+    air_quality_domain: str = "cams_global"
+    forecast_model: str = "ecmwf_ifs"
+    archive_model: str = "era5"
 
     # GĐ 3
     telegram_bot_token: str = ""

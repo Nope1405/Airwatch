@@ -11,9 +11,12 @@ Quy ước đường dẫn (docs/decisions.md D2):
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+
+import polars as pl
 
 from pipelines.config import PROJECT_ROOT, get_settings
 
@@ -42,15 +45,13 @@ def _require_utc(ts: datetime) -> datetime:
     return ts.astimezone(UTC)
 
 
-def bronze_path(endpoint: str, location_id: str, fetched_at: datetime) -> str:
+def bronze_path(
+    endpoint: str, location_id: str, fetched_at: datetime, tag: str | None = None
+) -> str:
+    """`tag` phân biệt nhiều lần gọi trong cùng một giây (ví dụ khoảng ngày khi backfill)."""
     ts = _require_utc(fetched_at)
-    return join(
-        lake_root(),
-        "bronze",
-        endpoint,
-        f"fetch_date={ts:%Y-%m-%d}",
-        f"{location_id}_{ts:%Y%m%dT%H%M%SZ}.json",
-    )
+    name = f"{location_id}_{ts:%Y%m%dT%H%M%SZ}" + (f"_{tag}" if tag else "") + ".json"
+    return join(lake_root(), "bronze", endpoint, f"fetch_date={ts:%Y-%m-%d}", name)
 
 
 def silver_partition_path(dataset: str, day: date) -> str:
@@ -82,6 +83,16 @@ def list_files(prefix: str, pattern: str = "*") -> list[str]:
     return sorted(p.as_posix() for p in base.rglob(pattern) if p.is_file())
 
 
-def ensure_parent(path: str) -> None:
-    """Gọi trước khi ghi Parquet bằng Polars (df.write_parquet(path))."""
-    _local(path).parent.mkdir(parents=True, exist_ok=True)
+def write_parquet(df: pl.DataFrame, path: str) -> str:
+    """Ghi file tạm rồi đổi tên: nếu đang ghi mà lỗi thì partition cũ vẫn nguyên vẹn."""
+    p = _local(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    df.write_parquet(tmp)
+    os.replace(tmp, p)
+    return path
+
+
+def read_parquet(path: str) -> pl.DataFrame | None:
+    p = _local(path)
+    return pl.read_parquet(p) if p.exists() else None

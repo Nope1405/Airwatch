@@ -5,8 +5,9 @@
 .venv*/
 venv/
 
-# --- Dữ liệu (data lake local) - KHÔNG commit ---
+# --- Dữ liệu (data lake local) và log - KHÔNG commit ---
 data/
+logs/
 
 # --- Python ---
 __pycache__/

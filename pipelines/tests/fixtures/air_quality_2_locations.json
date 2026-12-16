@@ -1,0 +1,60 @@
+[
+  {
+    "latitude": 21.0,
+    "longitude": 105.899994,
+    "generationtime_ms": 0.5,
+    "utc_offset_seconds": 0,
+    "timezone": "GMT",
+    "timezone_abbreviation": "GMT",
+    "elevation": 14.0,
+    "hourly_units": {
+      "time": "iso8601",
+      "pm2_5": "μg/m³",
+      "pm10": "μg/m³",
+      "ozone": "μg/m³",
+      "nitrogen_dioxide": "μg/m³",
+      "sulphur_dioxide": "μg/m³",
+      "carbon_monoxide": "μg/m³",
+      "us_aqi": "USAQI"
+    },
+    "hourly": {
+      "time": ["2026-12-16T22:00", "2026-12-16T23:00", "2026-12-17T00:00", "2026-12-17T01:00"],
+      "pm2_5": [25.1, 28.4, 30.2, null],
+      "pm10": [25.7, 28.9, 31.0, null],
+      "ozone": [9.0, -1.0, 11.0, null],
+      "nitrogen_dioxide": [28.1, 27.6, 26.0, null],
+      "sulphur_dioxide": [20.9, 21.9, 22.5, null],
+      "carbon_monoxide": [1006.0, 1010.0, 1020.0, null],
+      "us_aqi": [67, 70, 71, null]
+    }
+  },
+  {
+    "latitude": 10.800003,
+    "longitude": 106.70001,
+    "generationtime_ms": 0.5,
+    "utc_offset_seconds": 0,
+    "timezone": "GMT",
+    "timezone_abbreviation": "GMT",
+    "elevation": 9.0,
+    "hourly_units": {
+      "time": "iso8601",
+      "pm2_5": "μg/m³",
+      "pm10": "μg/m³",
+      "ozone": "μg/m³",
+      "nitrogen_dioxide": "μg/m³",
+      "sulphur_dioxide": "μg/m³",
+      "carbon_monoxide": "μg/m³",
+      "us_aqi": "USAQI"
+    },
+    "hourly": {
+      "time": ["2026-12-16T22:00", "2026-12-16T23:00", "2026-12-17T00:00", "2026-12-17T01:00"],
+      "pm2_5": [12.0, 13.5, null, null],
+      "pm10": [12.5, 14.0, null, null],
+      "ozone": [20.0, 21.0, null, null],
+      "nitrogen_dioxide": [15.0, 16.0, null, null],
+      "sulphur_dioxide": [5.0, 5.5, null, null],
+      "carbon_monoxide": [400.0, 410.0, null, null],
+      "us_aqi": [50, 52, 53, null]
+    }
+  }
+]
