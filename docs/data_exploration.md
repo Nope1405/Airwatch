@@ -1,7 +1,7 @@
 # Khám phá dữ liệu (GĐ 0)
 
 Notebook: `notebooks/01_explore.ipynb`. Mỗi mục ghi rõ nguồn:
-**(docs)** = trang tài liệu Open-Meteo, **(notebook ô N)** = tự kiểm chứng bằng cách gọi API.
+**(docs)** = trang tài liệu Open-Meteo, **(notebook mục N)** = tự kiểm chứng bằng cách gọi API.
 Một mục chỉ coi là xong khi có câu trả lời kèm bằng chứng.
 
 Tài liệu tham khảo: <https://open-meteo.com/en/docs/air-quality-api> (đọc ngày 2026-12-15).
@@ -16,7 +16,7 @@ Tài liệu tham khảo: <https://open-meteo.com/en/docs/air-quality-api> (đọ
 - Tần suất cập nhật mô hình: **mỗi 12 giờ**.
 - Độ dài dự báo: **5 ngày**.
 - Dữ liệu có từ: **tháng 8/2022**.
-- **Hệ quả thiết kế:** backfill không khí bắt đầu được từ `2022-08-01`. README, bot và dashboard phải ghi rõ đây là dữ liệu mô hình độ phân giải ~45 km, không phải số đo trạm.
+- **Hệ quả thiết kế:** backfill không khí bắt đầu từ `2022-08-04` (docs ghi 8/2022, nhưng thực tế trước ngày 04/8 toàn null, xem kiểm chứng bên dưới). README, bot và dashboard phải ghi rõ đây là dữ liệu mô hình độ phân giải ~45 km, không phải số đo trạm.
 
 ### Biến và đơn vị (docs)
 | Biến | Đơn vị | Ghi chú |
@@ -43,14 +43,30 @@ Tài liệu tham khảo: <https://open-meteo.com/en/docs/air-quality-api> (đọ
 - `apikey`: chỉ cần cho mục đích thương mại.
 
 ### Cần tự kiểm chứng (notebook)
-- [ ] Một lần gọi mặc định trả bao nhiêu dòng `hourly.time`, từ giờ nào đến giờ nào?
+- [x] Một lần gọi mặc định trả bao nhiêu dòng `hourly.time`, từ giờ nào đến giờ nào?
+  → **120 dòng** (5 ngày), từ `00:00 UTC` hôm nay đến `23:00 UTC` ngày thứ 5 (chạy ngày 2026-12-16: 16/12 00:00 → 20/12 23:00). Khớp docs. *(notebook mục 1)*
 - [ ] Gọi lại sau 1 giờ, giá trị của **cùng một giờ** có đổi không? Gọi lại sau ~12 giờ thì sao? Đổi bao nhiêu?
-- [ ] Vẽ PM2.5 Hà Nội theo giờ: có thấy dạng bậc hoặc nội suy theo bước 3 giờ không?
-- [ ] `start_date=2022-08-01` cho Hà Nội có trả dữ liệu thật không? Ngày sớm nhất có giá trị khác null là ngày nào?
-- [ ] Có giá trị null hoặc âm không? Ở giờ nào, biến nào?
-- [ ] Gọi 2 toạ độ trong một request: cấu trúc JSON trả về cụ thể ra sao (key nào chứa toạ độ thật đã chọn)?
-- [ ] `latitude`/`longitude` trong phản hồi lệch bao nhiêu so với toạ độ đã gửi (do lưới ~45 km)? Có 2 tỉnh nào rơi vào cùng ô lưới không?
-- [ ] Quota: gọi nhiều toạ độ hoặc nhiều biến thì được tính là bao nhiêu lượt? (Trang docs không ghi → xem <https://open-meteo.com/en/pricing> và điều khoản sử dụng.)
+  → **Chưa có kết quả.** Mới có 1 snapshot (`aq_ha_noi_20261216T072051Z.json`); cần chạy lại mục 1 + ô 3a sau ~1 giờ và ~12 giờ rồi chạy 3b. *(notebook mục 3)*
+- [x] Vẽ PM2.5 Hà Nội theo giờ: có thấy dạng bậc hoặc nội suy theo bước 3 giờ không?
+  → **Không thấy bậc, và không phải nội suy tuyến tính.** Trị tuyệt đối sai phân bậc hai trung bình gần như nhau ở mọi giờ: 0,78 (giờ UTC chia hết cho 3) / 0,87 / 0,81. Nếu là nội suy tuyến tính từ bước 3 giờ thì hai nhóm sau phải ≈ 0. Đường cong trơn. *(notebook mục 4)*
+  Lưu ý: phép thử này **không loại trừ** nội suy dạng đường cong trơn (spline/Hermite) từ bước 3 giờ gốc mà docs ghi. Kết luận đúng: "không phải nội suy tuyến tính; có thể vẫn là nội suy trơn từ bước 3 giờ".
+  **Hệ quả:** coi dữ liệu theo giờ là chuỗi liên tục, không cần resample về 3 giờ.
+- [x] `start_date=2022-08-01` cho Hà Nội có trả dữ liệu thật không? Ngày sớm nhất có giá trị khác null là ngày nào?
+  → API trả về bình thường (HTTP 200) nhưng toàn null trước **2022-08-04 00:00 UTC**; từ ngày đó đủ 24/24 giờ. *(notebook mục 5)*
+  **Hệ quả:** mốc backfill không khí thực tế là `2022-08-04` (docs chỉ ghi "8/2022"); bỏ qua hoặc không ghi các dòng toàn null.
+- [x] Có giá trị null hoặc âm không? Ở giờ nào, biến nào?
+  → **Không có giá trị âm** (`ozone` thấp nhất 0,0). **Có null ở cuối chuỗi dự báo:** 11 giờ cuối (20/12 13:00 → 23:00 UTC) null ở cả 6 chất; `us_aqi` null 10 giờ (từ 14:00), vì giờ 13:00 vẫn tính được từ trung bình trượt. Thực tế chỉ có ~109 giờ dự báo dùng được. *(notebook mục 2)*
+  **Hệ quả:** silver phải chấp nhận null; khi upsert **không ghi đè giá trị khác null bằng null**.
+- [x] Gọi 2 toạ độ trong một request: cấu trúc JSON trả về cụ thể ra sao (key nào chứa toạ độ thật đã chọn)?
+  → Thử với 34 toạ độ: phản hồi là **list 34 phần tử**, đúng thứ tự gửi đi. Mỗi phần tử có cấu trúc giống hệt khi gọi 1 toạ độ: `latitude`, `longitude` (toạ độ ô lưới thật đã chọn), `generationtime_ms`, `utc_offset_seconds`, `timezone`, `timezone_abbreviation`, `elevation`, `hourly_units`, `hourly`. **Không có id tỉnh** → phải ghép theo thứ tự. *(notebook mục 6)*
+  **Hệ quả:** extract ghép `location_id` theo index (`zip(..., strict=True)`) và kiểm tra độ lệch toạ độ để phát hiện sai thứ tự.
+- [x] `latitude`/`longitude` trong phản hồi lệch bao nhiêu so với toạ độ đã gửi (do lưới ~45 km)? Có 2 tỉnh nào rơi vào cùng ô lưới không?
+  → Lệch **1,7–7,2 km** (Hà Nội ~5,7 km: gửi 21,0285, 105,8542 → nhận 21,0, 105,9). **Không có 2 tỉnh nào trùng ô.** *(notebook mục 1, 6)*
+  Lưu ý: toạ độ trả về nằm trên lưới **0,1°**, không phải 0,4° như docs → API có lẽ nội suy lưới CAMS về 0,1°. Vì vậy hai tỉnh gần nhau vẫn có thể lấy từ cùng một ô 0,4° gốc dù toạ độ trả về khác nhau.
+- [x] Quota: gọi nhiều toạ độ hoặc nhiều biến thì được tính là bao nhiêu lượt? (Trang docs không ghi → xem <https://open-meteo.com/en/pricing> và điều khoản sử dụng.)
+  → (docs, pricing + terms, đọc ngày 2026-12-16) Bản miễn phí phi thương mại: **600 lượt/phút, 5.000/giờ, 10.000/ngày, 300.000/tháng**, tính theo IP. Một request thường là 1 lượt; **quá 10 biến hoặc quá 2 tuần cho một toạ độ thì tính nhiều lượt, đếm theo phân số** (ví dụ: 15 biến × 2 tuần = 1,5 lượt; 4 tuần = 3,0 lượt). Trang không nói rõ nhiều toạ độ được tính thế nào; công cụ tính trên trang có ô *Locations*, nên nhiều khả năng mỗi toạ độ được nhân thêm.
+  **Ước tính (suy luận):** chạy mỗi giờ (34 tỉnh × 2 API) ≈ 1.600 lượt/ngày → an toàn. Backfill 2022-08 → nay (~1.600 ngày ≈ 115 khối 2 tuần × 34 tỉnh × 2 API) ≈ **7.800 lượt** → sát giới hạn 10.000/ngày, nên chia backfill ra ít nhất 2 ngày.
+  Bắt buộc ghi nguồn theo CC BY 4.0, có link `https://open-meteo.com/` ở chỗ hiển thị dữ liệu.
 
 ## Forecast API – thời tiết hiện tại và dự báo
 
@@ -74,7 +90,9 @@ Tài liệu: <https://open-meteo.com/en/docs> (đọc ngày 2026-12-15). Endpoin
 
 ### Tham số (docs)
 - `models`: mặc định **best match**. Open-Meteo kết hợp các mô hình phù hợp nhất cho toạ độ. Nền là ba mô hình toàn cầu DWD ICON, NOAA GFS, ECMWF IFS; mô hình khu vực độ phân giải cao được ưu tiên nếu toạ độ nằm trong vùng phủ (châu Âu, Bắc Mỹ, Nhật Bản…). **Việt Nam thuộc nhóm "Everywhere else → Global models only"**: chỉ có ICON + GFS + IFS, không có mô hình khu vực → không bắt được hiện tượng rất cục bộ (mưa rào cấp quận).
-- [ ] (notebook) So `best_match` với `models=ecmwf_ifs` cho Hà Nội; chênh lệch nhỏ thì giữ `best_match`, ghi lý do vào `decisions.md`.
+- [x] (notebook) So `best_match` với `models=ecmwf_ifs` cho Hà Nội; chênh lệch nhỏ thì giữ `best_match`, ghi lý do vào `decisions.md`.
+  → **Trùng khớp hoàn toàn**: 168/168 giờ, sai lệch 0 ở cả 5 biến, không null. *(notebook mục 7a)* Ở Việt Nam, `best_match` hiện chính là ECMWF IFS.
+  **Đề xuất:** đặt tường minh `models=ecmwf_ifs`. Kết quả không đổi nhưng không bị ảnh hưởng nếu Open-Meteo đổi cách chọn `best_match`. Chờ chốt vào `decisions.md`.
 - Các API theo quốc gia (MeteoSwiss, JMA…) không cần dùng: MeteoSwiss không phủ Việt Nam; JMA chỉ có GSM (~55 km, bước 6 giờ) cho Việt Nam.
 - `forecast_days`: 0–16 (mặc định 7). `past_days`: 0–92 (mặc định 0). Mặc định trả **168 giờ, bắt đầu từ 0:00 hôm nay**.
 - `timezone`: mặc định GMT. `cell_selection`: mặc định `land`.
@@ -82,9 +100,12 @@ Tài liệu: <https://open-meteo.com/en/docs> (đọc ngày 2026-12-15). Endpoin
 - Muốn lấy lại **đúng các bản dự báo đã phát hành trong quá khứ** (để đánh giá độ chính xác dự báo) thì dùng Historical Forecast API hoặc Single Runs API, không dùng Archive. Đây là hướng mở rộng cho GĐ 5.
 
 ### Cần tự kiểm chứng (notebook)
-- [ ] Một lần gọi mặc định trả bao nhiêu dòng; giá trị đầu tiên (00:00 UTC hôm nay) có đủ hay bị null?
+- [x] Một lần gọi mặc định trả bao nhiêu dòng; giá trị đầu tiên (00:00 UTC hôm nay) có đủ hay bị null?
+  → **168 dòng** (16/12 00:00 → 22/12 23:00 UTC). Giá trị lúc 00:00 có đủ cả 5 biến; **không có null** trong toàn bộ 168 giờ. *(notebook mục 7a)*
 - [ ] Gọi lại sau 1 giờ, giá trị của cùng một giờ có đổi không?
-- [ ] Toạ độ trong phản hồi lệch bao nhiêu so với toạ độ đã gửi?
+  → **Chưa kiểm chứng.** Đã thêm mục 7a' vào notebook (lưu + so snapshot Forecast). Chạy lại sau ~1 giờ và ~6 giờ (ECMWF IFS cập nhật 6 giờ/lần). *(notebook mục 7a')*
+- [x] Toạ độ trong phản hồi lệch bao nhiêu so với toạ độ đã gửi?
+  → Hà Nội: gửi 21,0285, 105,8542 → nhận 21,05448, 105,898476, **lệch ~5,4 km** (khớp lưới IFS ~9 km). *(notebook mục 7a)*
 
 ## Historical Weather API (Archive) – dùng cho backfill
 
@@ -114,14 +135,22 @@ Dữ liệu tái phân tích (reanalysis): kết hợp quan trắc trạm, máy 
 
 ### Hệ quả thiết kế (đề xuất, chờ chốt vào `decisions.md`)
 - Backfill thời tiết bằng Archive, **cố định một mô hình** (ví dụ `models=era5_seamless` hoặc `era5`) để chuỗi dữ liệu nhất quán. Không để mặc định, vì có thể trộn các nguồn khác nhau.
-- Archive trễ khoảng 5 ngày, nên vài ngày gần nhất phải lấy từ Forecast API (`past_days`). Silver thời tiết sẽ có hai nguồn → thêm cột `source` (`archive` / `forecast`); khi Archive có dữ liệu cho một giờ thì ưu tiên Archive.
-- Backfill thời tiết nên bắt đầu cùng mốc với không khí (`2022-08-01`) để hai bảng fact khớp nhau khi phân tích tác động thời tiết.
+- Archive (`era5`) trễ **6 ngày** theo đo thực tế (docs ghi 5), nên ít nhất 7 ngày gần nhất phải lấy từ Forecast API (`past_days` ≥ 7). Silver thời tiết sẽ có hai nguồn → thêm cột `source` (`archive` / `forecast`); khi Archive có dữ liệu cho một giờ thì ưu tiên Archive.
+- Backfill thời tiết nên bắt đầu cùng mốc với không khí (`2022-08-04`) để hai bảng fact khớp nhau khi phân tích tác động thời tiết.
 
 ### Cần tự kiểm chứng (notebook)
-- [ ] Không truyền `models` thì phản hồi dùng mô hình nào? Giá trị khác bao nhiêu so với `models=era5`?
-- [ ] Ngày gần nhất có dữ liệu thật (khác null) là ngày nào so với hôm nay?
-- [ ] Gọi một lần cả năm cho một tỉnh: thời gian phản hồi và kích thước JSON?
-- [ ] So 1 ngày cũ: Forecast `past_days` và Archive lệch nhau bao nhiêu (nhiệt độ, lượng mưa)?
+- [x] Không truyền `models` thì phản hồi dùng mô hình nào? Giá trị khác bao nhiêu so với `models=era5`?
+  → Phản hồi không ghi tên mô hình. Theo bằng chứng thì **gần như chắc chắn là ECMWF IFS (9 km)**: có dữ liệu không trễ, và trùng khớp 100% với Forecast (mục 7e), mà Forecast lại trùng với `ecmwf_ifs` (mục 7a). *(suy luận)*
+  So với `era5` trong tháng 7/2025 (744 giờ), **chênh lệch rõ**: nhiệt độ lệch trung bình 1,18 °C (tối đa 5,7); độ ẩm 4,5 % (tối đa 27); mưa 0,46 mm (tối đa 10,1); gió 2,3 km/h (tối đa 15,5); hướng gió 41° (tối đa 178°). *(notebook mục 7c)*
+  **Hệ quả:** củng cố đề xuất cố định `models=era5` (hoặc `era5_seamless`) khi backfill; hai nguồn không thay thế được cho nhau.
+- [x] Ngày gần nhất có dữ liệu thật (khác null) là ngày nào so với hôm nay?
+  → Ngày chạy 2026-12-16: `era5` và `era5_land` có dữ liệu đến **2026-12-10 23:00 UTC → trễ 6 ngày** (docs ghi 5). Nếu không truyền `models`, dữ liệu kéo đến 2026-12-16 23:00 UTC, tức là **có cả các giờ trong tương lai** so với lúc gọi (07:20 UTC), nghĩa là Archive mặc định trộn cả dữ liệu dự báo. *(notebook mục 7b)*
+  **Hệ quả:** phần nối sang Forecast phải phủ ít nhất 6–7 ngày gần nhất (`past_days` ≥ 7).
+- [x] Gọi một lần cả năm cho một tỉnh: thời gian phản hồi và kích thước JSON?
+  → Năm 2025, `era5`, 5 biến: **0,59 s, 342 KB, 8.760 dòng**. *(notebook mục 7d)* Theo cách đếm quota thì 1 năm ≈ **26 lượt** (26 khối 2 tuần; 5 biến không làm giảm số lượt vì chỉ *quá* 10 biến mới tính thêm). Cách tính này khớp với ước tính backfill ở mục Quota.
+- [x] So 1 ngày cũ: Forecast `past_days` và Archive lệch nhau bao nhiêu (nhiệt độ, lượng mưa)?
+  → Ngày 2026-12-08, Forecast `past_days=10` so với Archive **mặc định**: **trùng khớp hoàn toàn** (24/24 giờ, lệch 0 ở cả 5 biến). *(notebook mục 7e)*
+  Lưu ý: so với Archive `era5` thì sẽ lệch cỡ mức ở mục 7c (~1 °C nhiệt độ). **Hệ quả:** nếu backfill bằng `era5` rồi nối Forecast cho các ngày gần nhất, chuỗi sẽ có **chỗ gãy** ở điểm nối → cột `source` là bắt buộc. Khi ERA5 có dữ liệu cho những ngày đó thì ghi đè để chuỗi lịch sử đồng nhất.
 
 ## Kết luận cho thiết kế bronze/silver
 - (docs) Mô hình cập nhật mỗi 12 giờ, nên gọi mỗi giờ phần lớn sẽ nhận lại dữ liệu y hệt. Vẫn giữ lịch gọi mỗi giờ (để bắt kịp bản cập nhật sớm và để luyện tính idempotent), nhưng cân nhắc chỉ ghi bronze khi nội dung khác lần trước → chờ kết quả kiểm chứng ở trên rồi chốt vào `decisions.md`.
