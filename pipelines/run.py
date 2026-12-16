@@ -1,4 +1,4 @@
-﻿"""Chạy pipeline theo giờ: extract -> silver -> load (raw) -> dbt build (-> cảnh báo ở GĐ 3).
+﻿"""Chạy pipeline theo giờ: extract -> silver -> load (raw) -> dbt build -> cảnh báo.
 
 Chạy tay:              python -m pipelines.run
 Chỉ lake (không DWH):  python -m pipelines.run --skip-warehouse
@@ -48,7 +48,15 @@ def step_dbt() -> None:
     run_dbt(["source", "freshness"])
 
 
-# TODO (GĐ 3): step_alerts (kiểm tra freshness -> gửi cảnh báo)
+def step_alerts() -> dict[str, Any]:
+    """Gửi cảnh báo Telegram (chưa có token thì chỉ chạy thử). Lỗi ở đây không làm hỏng run."""
+    from app.alerts.job import step_alerts as run_alerts  # import muộn: app là phần SE
+
+    try:
+        return run_alerts()
+    except Exception:  # noqa: BLE001 - dữ liệu đã cập nhật xong, chỉ ghi lỗi
+        log.exception("Job cảnh báo lỗi")
+        return {"error": True}
 
 
 def run_hourly(client: httpx.Client | None = None, with_warehouse: bool = True) -> dict[str, Any]:
@@ -72,6 +80,7 @@ def run_hourly(client: httpx.Client | None = None, with_warehouse: bool = True) 
     if with_warehouse:
         stats["loaded_rows"] = timed("load", step_load, silver)
         timed("dbt", step_dbt)
+        stats["alerts"] = timed("alerts", step_alerts)
 
     log.info("Xong run: %s", stats)
     return stats

@@ -4,8 +4,31 @@
     {
       "name": "dashboard",
       "runtimeExecutable": ".venv\\Scripts\\streamlit.exe",
-      "runtimeArgs": ["run", "dashboard\\app.py", "--server.headless", "true", "--server.port", "8501", "--browser.gatherUsageStats", "false"],
+      "runtimeArgs": [
+        "run",
+        "dashboard\\app.py",
+        "--server.headless",
+        "true",
+        "--server.port",
+        "8501",
+        "--browser.gatherUsageStats",
+        "false"
+      ],
       "port": 8501
+    },
+    {
+      "name": "dbt-docs",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8080",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "dbt\\airwatch\\target"
+      ],
+      "port": 8080
     }
   ]
 }

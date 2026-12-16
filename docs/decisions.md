@@ -83,3 +83,18 @@ Các quyết định dưới đây chốt ở đầu GĐ 1 (2026-12-16), dựa t
 - **Mức AQI:** seed `aqi_categories.csv` theo 6 mức US EPA, kèm màu và lời khuyên tiếng Việt cho bot.
 - **Test:** khoá duy nhất, khoá ngoại tới các dim, khoảng giá trị (macro `in_range`), giá trị cho phép, freshness của nguồn (cảnh báo sau 2 giờ, lỗi sau 6 giờ). Các test "đủ 24 giờ" và "mart_latest_aqi đủ 34 tỉnh" chỉ **cảnh báo**, vì thiếu dữ liệu là chuyện bình thường khi máy tắt; mọi test khác lỗi thì pipeline dừng.
 - **Hạn chế đã biết:** Mùa khô/mưa dùng quy ước chung (tháng 11–4 là mùa khô); miền Trung lệch mùa nên phân tích theo mùa ở miền Trung cần đọc thận trọng.
+
+## D17 – Cảnh báo: khi nào gửi, chống lặp, giờ yên tĩnh
+- **Gửi khi** AQI mới nhất (giờ đã qua) **lớn hơn** ngưỡng của đăng ký. Ngưỡng mặc định 100, tức từ mức "Kém với nhóm nhạy cảm" trở lên.
+- **Chống lặp:** đã cảnh báo thì chỉ gửi lại khi, kể từ giờ đã cảnh báo, AQI đã xuống ≤ ngưỡng ít nhất một giờ rồi vượt lại. Bảng `alerts_sent` có ràng buộc duy nhất `(subscription_id, observed_at)`, nên chạy job hai lần cùng giờ cũng không gửi trùng.
+- **Giờ yên tĩnh** `[quiet_start_hour, quiet_end_hour)` theo giờ Việt Nam, mặc định 22h–6h, có thể qua nửa đêm; `start = end` là tắt. Trong giờ yên tĩnh chỉ **hoãn** (không ghi `alerts_sent`), hết giờ mà AQI vẫn cao thì gửi.
+- **Dữ liệu cũ:** giờ quan trắc mới nhất cũ hơn 3 giờ thì không gửi (pipeline đã lỗi hoặc máy tắt), tránh cảnh báo theo số liệu sai thời điểm.
+- **Người dùng chặn bot** (Telegram trả 403 hoặc "chat not found"): tắt đăng ký đó.
+- Logic quyết định nằm trong hàm thuần `app/alerts/logic.decide`, unit test riêng; job chỉ đọc dữ liệu, gọi hàm, gửi và ghi.
+
+## D18 – Phần ứng dụng (GĐ 3)
+- `airwatch_app` do **Alembic** quản lý (`alembic upgrade head`). Giờ yên tĩnh lưu thành 2 cột giờ (`quiet_start_hour`, `quiet_end_hour`) thay cho một cột `quiet_hours`, để ràng buộc và truy vấn đơn giản.
+- Huỷ đăng ký là **xoá mềm** (`is_active = false`), giữ lịch sử cho phân tích và CDC sau này. Một người một tỉnh chỉ có một dòng (`unique (user_id, location_id)`); đăng ký lại thì bật lại dòng cũ.
+- API, bot và job cảnh báo **chỉ đọc** `marts` của kho, không đọc `raw` hay lake. Kết nối luôn đặt múi giờ phiên là UTC; API trả thời điểm dạng ISO 8601 có `Z`.
+- Job cảnh báo gửi qua Telegram Bot API bằng HTTP, **không cần bot đang chạy**. Bot (long polling) chỉ để trả lời lệnh. Chưa có `TELEGRAM_BOT_TOKEN` thì job tự chạy thử, không gửi.
+- Job cảnh báo lỗi không làm hỏng lần chạy pipeline (dữ liệu đã cập nhật xong), chỉ ghi log.

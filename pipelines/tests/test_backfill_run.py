@@ -59,12 +59,13 @@ def test_run_hourly_writes_bronze_and_silver(lake, sleeps, mock_client):
     assert again.height == 34 * 24
 
 
-def test_run_hourly_loads_written_days_then_runs_dbt(lake, sleeps, mock_client, monkeypatch):
+def test_run_hourly_loads_then_dbt_then_alerts(lake, sleeps, mock_client, monkeypatch):
     calls = []
     monkeypatch.setattr(run, "step_load", lambda silver: calls.append(("load", silver)) or {})
     monkeypatch.setattr(run, "step_dbt", lambda: calls.append(("dbt", None)))
+    monkeypatch.setattr(run, "step_alerts", lambda: calls.append(("alerts", None)) or {})
     run.run_hourly(client=mock_client)
-    assert [name for name, _ in calls] == ["load", "dbt"]
+    assert [name for name, _ in calls] == ["load", "dbt", "alerts"]
     silver = calls[0][1]
     assert set(silver) == {"air_quality", "weather"}
     assert datetime.now(UTC).date() in silver["air_quality"].days

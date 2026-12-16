@@ -75,6 +75,18 @@ python -m pipelines.backfill --dataset air_quality --start 2022-08-04 --end 2026
 .\.venv\Scripts\streamlit run dashboard\app.py
 ```
 
+### Ứng dụng (GĐ 3)
+
+```powershell
+alembic upgrade head                                     # tạo bảng airwatch_app
+.\.venv\Scripts\uvicorn app.api.main:app --reload       # API, tài liệu tại http://localhost:8000/docs
+python -m app.bot.main                                   # bot Telegram (cần TELEGRAM_BOT_TOKEN)
+python -m app.alerts.job --dry-run                       # xem sẽ cảnh báo cho ai, không gửi
+```
+
+Tạo bot: nhắn **@BotFather** trên Telegram → `/newbot` → đặt tên → dán token vào `TELEGRAM_BOT_TOKEN` trong `.env`.
+Pipeline mỗi giờ tự gửi cảnh báo sau `dbt build`; bot chỉ cần chạy để trả lời lệnh.
+
 Chạy test: `pytest` (test với PostgreSQL thật dùng database `airwatch_test`, tự bỏ qua nếu chưa có `.env`) · Kiểm tra code: `ruff check .`
 
 ## Cấu trúc thư mục

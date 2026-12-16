@@ -13,6 +13,12 @@ pydantic-settings>=2.2
 # Dashboard (GĐ 2)
 streamlit>=1.40
 
+# Ứng dụng (GĐ 3)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+alembic>=1.13
+python-telegram-bot>=21
+
 # Dev
 pytest>=8
 ruff>=0.6
@@ -20,4 +26,3 @@ pre-commit>=3.7
 jupyter
 matplotlib
 
-# GĐ 3 (cài khi tới): fastapi uvicorn alembic python-telegram-bot
