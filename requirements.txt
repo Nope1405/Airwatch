@@ -15,6 +15,7 @@ pytest>=8
 ruff>=0.6
 pre-commit>=3.7
 jupyter
+matplotlib
 
 # GĐ 3 (cài khi tới): fastapi uvicorn alembic python-telegram-bot
 # Dashboard (cài khi tới): streamlit
