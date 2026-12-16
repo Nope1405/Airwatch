@@ -27,7 +27,7 @@ Chi tiết: [docs/architecture.md](docs/architecture.md) · Quyết định thi�
 
 ## Tiến độ
 
-- [ ] **GĐ 0** – Chuẩn bị, khám phá dữ liệu, `seeds/locations.csv`
+- [ ] **GĐ 0** – Chuẩn bị, khám phá dữ liệu, `locations.csv`
 - [ ] **GĐ 1** – Extract, bronze → silver, backfill, chạy theo giờ
 - [ ] **GĐ 2** – DWH, dbt, data quality, dashboard
 - [ ] **GĐ 3** – FastAPI, bot Telegram, job cảnh báo
@@ -45,7 +45,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 pre-commit install
-Copy-Item .env.example .env   # rồi điền mật khẩu database
+Copy-Item .env.example .env   # rồi điền POSTGRES_PASSWORD
 ```
 
 Tạo database (psql với user `postgres`):
@@ -57,18 +57,34 @@ CREATE DATABASE airwatch_app  OWNER airwatch;
 CREATE DATABASE airwatch_test OWNER airwatch;
 ```
 
-dbt dùng venv riêng: `python -m venv .venv-dbt` → kích hoạt → `pip install dbt-postgres`.
+dbt dùng venv riêng (không cần kích hoạt, pipeline tự tìm `.venv-dbt`):
 
-Chạy test: `pytest` · Kiểm tra code: `ruff check .`
+```powershell
+python -m venv .venv-dbt
+.\.venv-dbt\Scripts\pip install -r requirements-dbt.txt
+```
+
+## Chạy
+
+```powershell
+python -m pipelines.run                      # extract → silver → nạp kho → dbt build
+python -m pipelines.run --skip-warehouse     # chỉ lake
+python -m pipelines.backfill --dataset air_quality --start 2022-08-04 --end 2026-12-15 --dry-run
+.\scripts\dbt.ps1 build                      # chạy dbt riêng (tự nạp .env)
+.\scripts\dbt.ps1 docs generate; .\scripts\dbt.ps1 docs serve
+.\.venv\Scripts\streamlit run dashboard\app.py
+```
+
+Chạy test: `pytest` (test với PostgreSQL thật dùng database `airwatch_test`, tự bỏ qua nếu chưa có `.env`) · Kiểm tra code: `ruff check .`
 
 ## Cấu trúc thư mục
 
 ```
 pipelines/      Phần DE: config, storage, extract, transform, load, backfill, run
-dbt/airwatch/   Model staging → intermediate → marts, seeds, tests
+dbt/airwatch/   Model staging → intermediate → marts, seeds (locations.csv 34 tỉnh, ngưỡng AQI), tests
 app/            Phần SE (GĐ 3): api, bot, alerts, migrations, tests
 dashboard/      Streamlit
-seeds/          locations.csv (34 tỉnh thành)
+scripts/        run_hourly.ps1, register_task.ps1, dbt.ps1
 docs/           decisions.md, data_exploration.md, architecture.md
 notebooks/      Khám phá dữ liệu
 docker/         (GĐ 4) Dockerfile, docker-compose

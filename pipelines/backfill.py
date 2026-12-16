@@ -1,4 +1,4 @@
-﻿"""Nạp dữ liệu quá khứ theo khoảng ngày (decisions.md D14).
+"""Nạp dữ liệu quá khứ theo khoảng ngày (decisions.md D14).
 
 Ví dụ:
     python -m pipelines.backfill --dataset weather --start 2025-01-01 --end 2025-12-31 --dry-run
@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 
+from pipelines.dbt_runner import run_dbt
 from pipelines.extract import (
     AIR_QUALITY,
     WEATHER_ARCHIVE,
@@ -27,6 +28,7 @@ from pipelines.extract import (
     get_endpoint,
     load_locations,
 )
+from pipelines.load import load_days
 from pipelines.transform import bronze_files_to_silver
 
 log = logging.getLogger("airwatch.backfill")
@@ -62,7 +64,9 @@ def backfill(
     dry_run: bool = False,
     pause_seconds: float | None = None,
     client: httpx.Client | None = None,
+    with_warehouse: bool = False,
 ) -> dict[str, Any]:
+    """with_warehouse=True: nạp từng khối vào raw ngay sau silver, cuối cùng chạy dbt build."""
     endpoint_name = DATASET_ENDPOINTS[dataset]
     if dataset == "air_quality" and start < AIR_QUALITY_FIRST_DAY:
         log.warning("Không khí chỉ có từ %s, đổi start %s -> %s", AIR_QUALITY_FIRST_DAY, start,
@@ -101,8 +105,11 @@ def backfill(
             client=client,
             tag=f"{chunk_start:%Y%m%d}-{chunk_end:%Y%m%d}",
         )
-        rows = bronze_files_to_silver(paths)
-        summary["rows"] += sum(rows.values())
+        written = bronze_files_to_silver(paths)
+        summary["rows"] += sum(w.rows for w in written.values())
+        if with_warehouse:
+            for ds, w in written.items():
+                load_days(ds, w.days)
         log.info("Khối %d/%d %s -> %s xong", i + 1, len(chunks), chunk_start, chunk_end)
 
         if i < len(chunks) - 1:
@@ -112,6 +119,9 @@ def backfill(
             if wait > 0:
                 log.info("Nghỉ %.0fs để không vượt giới hạn lượt gọi theo giờ", wait)
                 _sleep(wait)
+
+    if with_warehouse:
+        run_dbt(["build"])
     return summary
 
 
@@ -125,6 +135,8 @@ def main() -> None:
     parser.add_argument("--pause", type=float, default=None,
                         help="số giây nghỉ giữa các khối (mặc định tự tính theo quota)")
     parser.add_argument("--dry-run", action="store_true", help="chỉ in ước tính, không gọi API")
+    parser.add_argument("--skip-warehouse", action="store_true",
+                        help="chỉ ghi lake, không nạp DWH và không chạy dbt")
     args = parser.parse_args()
     if args.start > args.end:
         parser.error("--start phải trước hoặc bằng --end")
@@ -132,7 +144,8 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # URL quá dài, extract đã log gọn
     summary = backfill(args.dataset, args.start, args.end, args.chunk_days,
-                       dry_run=args.dry_run, pause_seconds=args.pause)
+                       dry_run=args.dry_run, pause_seconds=args.pause,
+                       with_warehouse=not args.skip_warehouse)
     log.info("Tổng kết: %s", summary)
 
 

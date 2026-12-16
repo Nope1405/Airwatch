@@ -1,0 +1,90 @@
+version: 2
+
+models:
+  - name: dim_location
+    description: "34 tỉnh thành (seed locations.csv)."
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+
+  - name: dim_hour
+    columns:
+      - name: hour_of_day
+        data_tests: [unique, not_null]
+
+  - name: dim_aqi_category
+    description: "6 mức AQI theo US EPA, màu và lời khuyên tiếng Việt."
+    columns:
+      - name: aqi_category_key
+        data_tests: [unique, not_null]
+
+  - name: fct_air_quality_hourly
+    description: "Grain: một tỉnh trong một giờ (UTC). Có cả giờ dự báo (is_forecast)."
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || observed_at"
+    columns:
+      - name: location_id
+        data_tests: [not_null, {relationships: {arguments: {to: ref('dim_location'), field: location_id}}}]
+      - name: observed_at
+        data_tests: [not_null]
+      - name: date_key
+        data_tests: [not_null, {relationships: {arguments: {to: ref('dim_date'), field: date_key}}}]
+      - name: hour_of_day
+        data_tests: [{relationships: {arguments: {to: ref('dim_hour'), field: hour_of_day}}}]
+      - name: aqi_category_key
+        data_tests: [{relationships: {arguments: {to: ref('dim_aqi_category'), field: aqi_category_key}}}]
+      - {name: us_aqi, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: pm2_5, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+
+  - name: fct_weather_hourly
+    description: "Grain: một tỉnh trong một giờ (UTC)."
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || observed_at"
+    columns:
+      - name: location_id
+        data_tests: [not_null, {relationships: {arguments: {to: ref('dim_location'), field: location_id}}}]
+      - name: date_key
+        data_tests: [not_null, {relationships: {arguments: {to: ref('dim_date'), field: date_key}}}]
+      - {name: humidity, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 100}}}]}
+
+  - name: mart_latest_aqi
+    description: "Chỉ số mới nhất của mỗi tỉnh (bot /now, API /aqi/latest)."
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+      - name: category_name
+        data_tests: [not_null]
+
+  - name: mart_aqi_forecast
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || observed_at"
+
+  - name: mart_daily_aqi
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || date_key"
+    columns:
+      - {name: hours_with_data, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 24}}}]}
+
+  - name: mart_province_ranking
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+
+  - name: mart_hourly_pattern
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || hour_of_day"
+
+  - name: mart_weather_impact
+    data_tests:
+      - unique:
+          column_name: "region || '|' || rain_group || '|' || wind_group"

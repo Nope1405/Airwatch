@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: stg_air_quality_hourly
+    description: "Không khí theo giờ, đổi tên cột, thêm giờ Việt Nam. Grain: một tỉnh trong một giờ."
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || observed_at"
+    columns:
+      - name: location_id
+        data_tests: [not_null, {relationships: {arguments: {to: ref('stg_locations'), field: location_id}}}]
+      - name: observed_at
+        data_tests: [not_null]
+      - {name: pm2_5, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: pm10, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: ozone, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: no2, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: so2, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: co, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: us_aqi, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+
+  - name: stg_weather_hourly
+    description: "Thời tiết theo giờ. Grain: một tỉnh trong một giờ."
+    data_tests:
+      - unique:
+          column_name: "location_id || '|' || observed_at"
+    columns:
+      - name: location_id
+        data_tests: [not_null, {relationships: {arguments: {to: ref('stg_locations'), field: location_id}}}]
+      - name: observed_at
+        data_tests: [not_null]
+      - {name: temperature, data_tests: [{in_range: {arguments: {min_value: -60, max_value: 60}}}]}
+      - {name: humidity, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 100}}}]}
+      - {name: precipitation, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: wind_speed, data_tests: [{in_range: {arguments: {min_value: 0}}}]}
+      - {name: wind_direction, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 360}}}]}
+      - name: source
+        data_tests: [{accepted_values: {arguments: {values: ['weather_archive', 'weather_forecast']}}}]
+
+  - name: stg_locations
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests: [{accepted_values: {arguments: {values: ['Bac', 'Trung', 'Nam']}}}]
+
+  - name: stg_aqi_categories
+    columns:
+      - name: aqi_category_key
+        data_tests: [unique, not_null]

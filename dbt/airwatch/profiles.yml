@@ -1,0 +1,14 @@
+# Không chứa bí mật: mọi giá trị đọc từ biến môi trường (pipelines/config.py -> dbt_env()).
+# Chạy tay: scripts\dbt.ps1 <lệnh dbt>  (tự nạp .env rồi gọi dbt với profile này)
+airwatch:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | as_number }}"
+      user: "{{ env_var('POSTGRES_USER', 'airwatch') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD') }}"
+      dbname: "{{ env_var('DWH_DB', 'airwatch_dwh') }}"
+      schema: public
+      threads: 4

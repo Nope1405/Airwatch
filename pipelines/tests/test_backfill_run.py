@@ -44,7 +44,7 @@ def test_backfill_weather_uses_archive_era5_and_pauses(lake, sleeps, mock_client
 
 
 def test_run_hourly_writes_bronze_and_silver(lake, sleeps, mock_client):
-    stats = run.run_hourly(client=mock_client)
+    stats = run.run_hourly(client=mock_client, with_warehouse=False)
     assert stats["bronze_files"] == 2 * 34
     assert set(stats["silver_rows"]) == {"air_quality", "weather"}
 
@@ -54,6 +54,17 @@ def test_run_hourly_writes_bronze_and_silver(lake, sleeps, mock_client):
     assert aq.select(pl.struct("location_id", "observed_at").is_unique().all()).item()
 
     # Chạy lại: số dòng không đổi (idempotent)
-    run.run_hourly(client=mock_client)
+    run.run_hourly(client=mock_client, with_warehouse=False)
     again = storage.read_parquet(storage.silver_partition_path("air_quality", today))
     assert again.height == 34 * 24
+
+
+def test_run_hourly_loads_written_days_then_runs_dbt(lake, sleeps, mock_client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(run, "step_load", lambda silver: calls.append(("load", silver)) or {})
+    monkeypatch.setattr(run, "step_dbt", lambda: calls.append(("dbt", None)))
+    run.run_hourly(client=mock_client)
+    assert [name for name, _ in calls] == ["load", "dbt"]
+    silver = calls[0][1]
+    assert set(silver) == {"air_quality", "weather"}
+    assert datetime.now(UTC).date() in silver["air_quality"].days

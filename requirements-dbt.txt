@@ -1,0 +1,4 @@
+# dbt cài trong venv riêng .venv-dbt (decisions.md D7):
+#   python -m venv .venv-dbt; .\.venv-dbt\Scripts\pip install -r requirements-dbt.txt
+dbt-core~=1.12.0
+dbt-postgres~=1.11.0

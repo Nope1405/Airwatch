@@ -17,5 +17,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 testpaths = ["pipelines/tests", "app/tests"]
 addopts = "-q"
 markers = [
-    "integration: cần database thật (TEST_DB_URL)",
+    "integration: cần PostgreSQL thật (database TEST_DB trong .env), tự bỏ qua nếu chưa có",
 ]

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
@@ -132,16 +133,22 @@ def keep_latest(df: pl.DataFrame, value_columns: list[str]) -> pl.DataFrame:
     )
 
 
-def merge_into_silver(dataset: str, new_rows: pl.DataFrame) -> int:
-    """Gộp dữ liệu mới vào từng partition ngày của silver.
+@dataclass
+class SilverWrite:
+    """Kết quả ghi silver của một dataset: tổng số dòng và các partition ngày đã ghi."""
 
-    Trả tổng số dòng của các partition đã ghi.
+    rows: int = 0
+    days: list[date] = field(default_factory=list)
+
+
+def merge_into_silver(dataset: str, new_rows: pl.DataFrame) -> SilverWrite:
+    """Gộp dữ liệu mới vào từng partition ngày của silver.
 
     Đọc partition cũ + dữ liệu mới -> keep_latest -> ghi đè cả partition.
     Chạy lại với cùng dữ liệu cho ra đúng partition cũ (idempotent).
     """
     value_columns = VALUE_COLUMNS[dataset]
-    total = 0
+    result = SilverWrite()
     with_day = new_rows.with_columns(pl.col("observed_at").dt.date().alias("_day"))
     for key, part in with_day.partition_by("_day", as_dict=True).items():
         day: date = key[0] if isinstance(key, tuple) else key
@@ -152,12 +159,26 @@ def merge_into_silver(dataset: str, new_rows: pl.DataFrame) -> int:
             frames.insert(0, conform(existing, dataset))
         merged = conform(keep_latest(pl.concat(frames), value_columns), dataset)
         storage.write_parquet(merged, path)
-        total += merged.height
-    return total
+        result.rows += merged.height
+        result.days.append(day)
+    result.days.sort()
+    return result
 
 
-def bronze_files_to_silver(paths: list[str]) -> dict[str, int]:
-    """Chuyển các file bronze vừa ghi sang silver. Trả số dòng đã ghi theo dataset."""
+def read_silver(dataset: str, days: list[date]) -> pl.DataFrame:
+    """Đọc các partition silver của những ngày đã cho (bỏ qua ngày chưa có)."""
+    frames = [
+        df
+        for day in days
+        if (df := storage.read_parquet(storage.silver_partition_path(dataset, day))) is not None
+    ]
+    if not frames:
+        return pl.DataFrame(schema=silver_schema(dataset))
+    return pl.concat([conform(df, dataset) for df in frames])
+
+
+def bronze_files_to_silver(paths: list[str]) -> dict[str, SilverWrite]:
+    """Chuyển các file bronze vừa ghi sang silver. Trả kết quả ghi theo dataset."""
     frames: dict[str, list[pl.DataFrame]] = defaultdict(list)
     for path in paths:
         doc = storage.read_json(path)
@@ -176,8 +197,9 @@ def bronze_files_to_silver(paths: list[str]) -> dict[str, int]:
     written = {}
     for dataset, dfs in frames.items():
         rows = clean(pl.concat(dfs), VALUE_COLUMNS[dataset])
-        written[dataset] = merge_into_silver(dataset, rows) if rows.height else 0
-        log.info("silver/%s: %d dòng trong các partition đã ghi", dataset, written[dataset])
+        written[dataset] = merge_into_silver(dataset, rows) if rows.height else SilverWrite()
+        log.info("silver/%s: %d dòng trong %d partition đã ghi", dataset,
+                 written[dataset].rows, len(written[dataset].days))
     return written
 
 

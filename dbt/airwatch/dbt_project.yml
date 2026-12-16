@@ -1,0 +1,39 @@
+name: airwatch
+version: "1.0.0"
+config-version: 2
+profile: airwatch
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  vn_timezone: "Asia/Ho_Chi_Minh"     # decisions.md D1: lưu UTC, tính ngày/giờ theo giờ Việt Nam
+  aqi_alert_threshold: 100            # "số giờ vượt ngưỡng" trong mart_daily_aqi
+
+models:
+  airwatch:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  airwatch:
+    +schema: seeds
+    locations:
+      +column_types:
+        latitude: double precision
+        longitude: double precision
+    aqi_categories:
+      +column_types:
+        min_aqi: integer
+        max_aqi: integer

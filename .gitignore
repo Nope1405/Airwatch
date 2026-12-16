@@ -28,8 +28,8 @@ dist/
 dbt/airwatch/target/
 dbt/airwatch/logs/
 dbt/airwatch/dbt_packages/
-dbt/**/profiles.yml
-!dbt/**/profiles.example.yml
+# profiles.yml của dự án chỉ đọc biến môi trường nên được commit; chỉ bỏ qua bản ở ~/.dbt
+dbt/airwatch/.user.yml
 
 # --- Editor / OS ---
 .vscode/*

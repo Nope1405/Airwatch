@@ -33,7 +33,7 @@ Mỗi quyết định một mục: **Quyết định · Lý do · Hệ quả**. 
 - `.gitattributes` ép đuôi dòng LF để tránh lỗi CRLF khi chạy trong container.
 
 ## D8 – Danh sách địa điểm
-- **Quyết định:** 34 đơn vị hành chính cấp tỉnh sau sắp xếp 2025, mỗi tỉnh lấy toạ độ trung tâm hành chính (`seeds/locations.csv`). `region` dùng mã không dấu: `Bac`, `Trung`, `Nam` (Tây Nguyên xếp vào `Trung`).
+- **Quyết định:** 34 đơn vị hành chính cấp tỉnh sau sắp xếp 2025, mỗi tỉnh lấy toạ độ trung tâm hành chính (`dbt/airwatch/seeds/locations.csv`, dùng chung cho pipeline và `dbt seed`). `region` dùng mã không dấu: `Bac`, `Trung`, `Nam` (Tây Nguyên xếp vào `Trung`).
 - **Việc cần làm:** Đối chiếu tên tỉnh và trung tâm hành chính với nguồn chính thức, rồi đánh dấu đã kiểm tra tại đây. Toạ độ là giá trị gần đúng đến cấp thành phố.
 
 ---
@@ -68,3 +68,18 @@ Các quyết định dưới đây chốt ở đầu GĐ 1 (2026-12-16), dựa t
 - **Quyết định:** Backfill chia khoảng ngày thành các khối (mặc định 31 ngày), mỗi khối một request cho 34 tỉnh. Ước tính số lượt mỗi khối theo cách Open-Meteo đếm (`số tỉnh × max(1, số ngày/14) × max(1, số biến/10)`), rồi **nghỉ giữa các khối** để không vượt ~4.500 lượt/giờ (giới hạn 5.000). Có `--dry-run` để xem ước tính trước.
 - Không khí bắt đầu sớm nhất `2022-08-04`.
 - **Hệ quả:** Backfill toàn bộ (~7.800 lượt) không chạy xong trong một ngày cùng với lịch hằng giờ → chia theo khoảng ngày, chạy trong ≥ 2 ngày.
+
+## D15 – Nạp silver vào kho: schema `raw`, upsert cả partition ngày
+- **Quyết định:** `pipelines/load.py` nạp vào `airwatch_dwh.raw.air_quality_hourly` và `raw.weather_hourly`, cột giống silver, cộng `loaded_at`, khoá chính `(location_id, observed_at)`. Mỗi lần chạy, nạp lại **toàn bộ partition ngày vừa ghi** ở silver: COPY vào bảng tạm, rồi `INSERT ... ON CONFLICT DO UPDATE`.
+- Sau khi nạp, **đối soát số dòng theo ngày** giữa silver và raw; lệch thì báo lỗi, pipeline dừng trước dbt.
+- **Lý do:** Silver đã khử trùng lặp, nên raw chỉ cần là bản sao của silver. Nạp cả partition (vài nghìn dòng) đơn giản hơn tính phần chênh lệch, và luôn tự sửa nếu lần trước lỗi giữa chừng. Đặt tên `raw` (không phải `staging`) để khỏi trùng với lớp `staging` của dbt.
+- Cấu hình database tách thành `POSTGRES_HOST/PORT/USER/PASSWORD` + tên database vì dbt cần từng thành phần; URL SQLAlchemy được dựng trong `config.py`.
+
+## D16 – Mô hình dbt
+- **Các lớp:** `staging` (view: đổi tên cột, thêm giờ Việt Nam, cờ `is_forecast`) → `intermediate` (ghép không khí với thời tiết) → `marts` (bảng: `dim_*`, `fct_*`, `mart_*`).
+- **Grain** của `fct_air_quality_hourly`, `fct_weather_hourly`: một tỉnh trong một giờ UTC. Có cả giờ dự báo; các mart lịch sử chỉ lấy `observed_at <= now()`.
+- **Ngày và giờ trong ngày** (`date_key`, `hour_of_day`) tính theo giờ Việt Nam (D1), vì người dùng nói "hôm nay", "7 giờ sáng" theo giờ địa phương. Test "đủ 24 giờ mỗi ngày" vẫn đếm theo ngày UTC, cho khớp partition silver.
+- **Incremental:** hai bảng `fct_*` chỉ xử lý dòng raw có `loaded_at` mới hơn lần trước (`delete+insert` theo khoá). Các mart nhỏ (≤ vài trăm nghìn dòng) dựng lại toàn bộ mỗi giờ.
+- **Mức AQI:** seed `aqi_categories.csv` theo 6 mức US EPA, kèm màu và lời khuyên tiếng Việt cho bot.
+- **Test:** khoá duy nhất, khoá ngoại tới các dim, khoảng giá trị (macro `in_range`), giá trị cho phép, freshness của nguồn (cảnh báo sau 2 giờ, lỗi sau 6 giờ). Các test "đủ 24 giờ" và "mart_latest_aqi đủ 34 tỉnh" chỉ **cảnh báo**, vì thiếu dữ liệu là chuyện bình thường khi máy tắt; mọi test khác lỗi thì pipeline dừng.
+- **Hạn chế đã biết:** Mùa khô/mưa dùng quy ước chung (tháng 11–4 là mùa khô); miền Trung lệch mùa nên phân tích theo mùa ở miền Trung cần đọc thận trọng.

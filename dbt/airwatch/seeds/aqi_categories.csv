@@ -1,0 +1,7 @@
+aqi_category_key,category_name,min_aqi,max_aqi,color_hex,advice
+1,Tốt,0,50,#00e400,Không khí tốt. Thoải mái hoạt động ngoài trời.
+2,Trung bình,51,100,#ffff00,Chấp nhận được. Người rất nhạy cảm nên hạn chế gắng sức lâu ngoài trời.
+3,Kém với nhóm nhạy cảm,101,150,#ff7e00,"Trẻ em, người già và người có bệnh hô hấp, tim mạch nên giảm hoạt động ngoài trời."
+4,Xấu,151,200,#ff0000,Mọi người nên hạn chế ra ngoài. Đeo khẩu trang chống bụi mịn khi ra đường.
+5,Rất xấu,201,300,#8f3f97,"Tránh hoạt động ngoài trời, đóng cửa sổ, dùng máy lọc không khí nếu có."
+6,Nguy hại,301,100000,#7e0023,Ở trong nhà. Nhóm nhạy cảm cần theo dõi sức khoẻ.

@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,14 +18,21 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Database
-    dwh_url: str = "postgresql+psycopg://airwatch@localhost:5432/airwatch_dwh"
-    app_db_url: str = "postgresql+psycopg://airwatch@localhost:5432/airwatch_app"
-    test_db_url: str = "postgresql+psycopg://airwatch@localhost:5432/airwatch_test"
+    # Database: tách từng thành phần vì dbt (profiles.yml) cần riêng host/user/password
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_user: str = "airwatch"
+    postgres_password: str = ""
+    dwh_db: str = "airwatch_dwh"
+    app_db: str = "airwatch_app"
+    test_db: str = "airwatch_test"
+
+    # dbt (venv riêng, decisions.md D7). Để trống = tự tìm trong .venv-dbt rồi PATH.
+    dbt_executable: str = ""
 
     # Data lake: đường dẫn local (tương đối so với gốc repo) hoặc URL như s3://lake
     lake_path: str = "./data/lake"
-    locations_csv: Path = PROJECT_ROOT / "seeds" / "locations.csv"
+    locations_csv: Path = PROJECT_ROOT / "dbt" / "airwatch" / "seeds" / "locations.csv"
 
     # Lưu trữ luôn là UTC; múi giờ này chỉ dùng khi hiển thị (decisions.md D1)
     display_timezone: str = "Asia/Ho_Chi_Minh"
@@ -41,6 +49,39 @@ class Settings(BaseSettings):
 
     # GĐ 3
     telegram_bot_token: str = ""
+
+    def db_url(self, database: str) -> str:
+        """URL SQLAlchemy; mật khẩu được mã hoá đúng nếu có ký tự đặc biệt."""
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password or None,
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=database,
+        ).render_as_string(hide_password=False)
+
+    @property
+    def dwh_url(self) -> str:
+        return self.db_url(self.dwh_db)
+
+    @property
+    def app_db_url(self) -> str:
+        return self.db_url(self.app_db)
+
+    @property
+    def test_db_url(self) -> str:
+        return self.db_url(self.test_db)
+
+    def dbt_env(self) -> dict[str, str]:
+        """Biến môi trường mà dbt/airwatch/profiles.yml đọc."""
+        return {
+            "POSTGRES_HOST": self.postgres_host,
+            "POSTGRES_PORT": str(self.postgres_port),
+            "POSTGRES_USER": self.postgres_user,
+            "POSTGRES_PASSWORD": self.postgres_password,
+            "DWH_DB": self.dwh_db,
+        }
 
 
 @lru_cache

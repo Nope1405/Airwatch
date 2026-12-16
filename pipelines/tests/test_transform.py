@@ -103,7 +103,9 @@ def test_bronze_to_silver_partitions_by_day_and_is_idempotent(lake, sleeps, loca
     paths = _write_bronze(locations, T0)
     first = transform.bronze_files_to_silver(paths)
     # HN: 3 giờ (giờ cuối toàn null bị bỏ); HCM: 3 giờ (00:00 chỉ còn us_aqi)
-    assert first == {"air_quality": 6}
+    days = [date(2026, 12, 16), date(2026, 12, 17)]
+    assert first == {"air_quality": transform.SilverWrite(6, days)}
+    assert transform.read_silver("air_quality", [*days, date(2026, 12, 18)]).height == 6
 
     day1 = storage.read_parquet(storage.silver_partition_path("air_quality", date(2026, 12, 16)))
     day2 = storage.read_parquet(storage.silver_partition_path("air_quality", date(2026, 12, 17)))
