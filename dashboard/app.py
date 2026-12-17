@@ -135,22 +135,34 @@ ranking = query("select * from marts.mart_province_ranking order by rank_7d")
 ranking["Vùng"] = ranking["region"].map(REGIONS)
 ranking["short_name"] = ranking["province_name"].map(short_name)
 ranking = ranking[ranking["Vùng"].isin(regions)].dropna(subset=["avg_aqi_7d"])
+# Số ngày đã qua thực sự có dữ liệu trong cửa sổ 7 ngày (chưa backfill thì ít hơn 7)
+days_used = query("""
+    select count(distinct date_day) as n
+    from marts.mart_daily_aqi
+    where date_day < (now() at time zone 'Asia/Ho_Chi_Minh')::date
+      and date_day >= (now() at time zone 'Asia/Ho_Chi_Minh')::date - 7
+""")["n"].iloc[0]
 if ranking.empty:
     st.info("Chưa đủ dữ liệu các ngày đã qua. Chạy backfill để có lịch sử.")
 else:
-    st.altair_chart(
-        alt.Chart(ranking).mark_bar().encode(
-            x=alt.X("avg_aqi_7d:Q", title="AQI trung bình 7 ngày"),
-            y=alt.Y("short_name:N", sort="-x", title=None),
-            color=alt.Color("Vùng:N", scale=alt.Scale(domain=list(REGIONS.values()),
-                                                     range=["#4c78a8", "#f58518", "#54a24b"])),
-            tooltip=[alt.Tooltip("province_name", title="Tỉnh/thành"),
-                     alt.Tooltip("avg_aqi_7d", title="AQI TB 7 ngày"),
-                     alt.Tooltip("avg_aqi_30d", title="AQI TB 30 ngày"),
-                     alt.Tooltip("hours_over_threshold_7d", title="Số giờ AQI > 100 (7 ngày)")],
-        ).properties(height=max(300, 18 * len(ranking))),
-        width="stretch",
-    )
+    if days_used < 7:
+        st.caption(f"⚠️ Mới có {days_used} ngày dữ liệu trong 7 ngày qua (chưa backfill), "
+                   "nên thứ hạng chỉ mang tính tạm thời.")
+    chart = alt.Chart(ranking).mark_bar().encode(
+        x=alt.X("avg_aqi_7d:Q", title="AQI trung bình 7 ngày"),
+        # Mỗi tỉnh một hàng cao 20px, hiện đủ nhãn (không để Vega ẩn bớt nhãn chồng nhau)
+        y=alt.Y("short_name:N", title=None,
+                sort=alt.EncodingSortField(field="avg_aqi_7d", order="descending"),
+                axis=alt.Axis(labelOverlap=False, labelLimit=160)),
+        color=alt.Color("Vùng:N", scale=alt.Scale(domain=list(REGIONS.values()),
+                                                 range=["#4c78a8", "#f58518", "#54a24b"])),
+        tooltip=[alt.Tooltip("province_name", title="Tỉnh/thành"),
+                 alt.Tooltip("rank_7d", title="Hạng"),
+                 alt.Tooltip("avg_aqi_7d", title="AQI TB 7 ngày"),
+                 alt.Tooltip("avg_aqi_30d", title="AQI TB 30 ngày"),
+                 alt.Tooltip("hours_over_threshold_7d", title="Số giờ AQI > 100 (7 ngày)")],
+    ).properties(height=alt.Step(20))
+    st.altair_chart(chart, width="stretch")
 
 # ---------------------------------------------------------------- chi tiết một tỉnh
 st.header(province)
