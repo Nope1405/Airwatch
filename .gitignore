@@ -6,7 +6,7 @@
 venv/
 
 # --- Dữ liệu (data lake local) và log - KHÔNG commit ---
-data/
+/data/
 logs/
 
 # --- Python ---

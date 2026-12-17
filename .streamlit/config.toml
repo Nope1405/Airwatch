@@ -1,0 +1,21 @@
+# Giao diện dashboard (Streamlit đọc file này khi chạy từ gốc repo).
+# Khung giao diện trung tính; màu sắc dành cho thang mức AQI.
+
+[theme]
+base = "light"
+primaryColor = "#1F6F8B"              # sông: nút, ô chọn, tab đang mở
+backgroundColor = "#E9EEF0"           # sương: nền trang
+secondaryBackgroundColor = "#DCE4E7"  # nền ô nhập, bảng
+textColor = "#18303D"                 # mực
+borderColor = "#C9D3D7"
+font = "Be Vietnam Pro:https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+baseRadius = "small"
+
+[theme.sidebar]
+backgroundColor = "#DCE4E7"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
