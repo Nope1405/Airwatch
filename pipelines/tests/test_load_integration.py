@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from pipelines import load, transform
 from pipelines.config import get_settings
+from pipelines.testing import db_unavailable
 
 pytestmark = pytest.mark.integration
 
@@ -19,13 +20,13 @@ pytestmark = pytest.mark.integration
 def engine():
     settings = get_settings()
     if not settings.postgres_password:
-        pytest.skip("Chưa có POSTGRES_PASSWORD trong .env")
+        db_unavailable("chưa có POSTGRES_PASSWORD trong .env")
     eng = load.get_engine(settings.test_db_url)
     try:
         with eng.connect():
             pass
     except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"Không kết nối được airwatch_test: {exc}")
+        db_unavailable(f"không kết nối được airwatch_test: {exc}")
     with eng.begin() as conn:
         conn.execute(text(f"DROP SCHEMA IF EXISTS {load.RAW_SCHEMA} CASCADE"))
     yield eng

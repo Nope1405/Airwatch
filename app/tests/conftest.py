@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import make_engine
 from pipelines.config import PROJECT_ROOT, get_settings
+from pipelines.testing import db_unavailable
 
 NOW = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
 
@@ -20,13 +21,13 @@ NOW = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
 def test_engine() -> Engine:
     settings = get_settings()
     if not settings.postgres_password:
-        pytest.skip("Chưa có POSTGRES_PASSWORD trong .env")
+        db_unavailable("chưa có POSTGRES_PASSWORD trong .env")
     engine = make_engine(settings.test_db_url)
     try:
         with engine.connect():
             pass
     except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"Không kết nối được {settings.test_db}: {exc}")
+        db_unavailable(f"không kết nối được {settings.test_db}: {exc}")
     yield engine
     engine.dispose()
 
