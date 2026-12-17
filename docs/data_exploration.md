@@ -45,8 +45,12 @@ Tài liệu tham khảo: <https://open-meteo.com/en/docs/air-quality-api> (đọ
 ### Cần tự kiểm chứng (notebook)
 - [x] Một lần gọi mặc định trả bao nhiêu dòng `hourly.time`, từ giờ nào đến giờ nào?
   → **120 dòng** (5 ngày), từ `00:00 UTC` hôm nay đến `23:00 UTC` ngày thứ 5 (chạy ngày 2026-12-16: 16/12 00:00 → 20/12 23:00). Khớp docs. *(notebook mục 1)*
-- [ ] Gọi lại sau 1 giờ, giá trị của **cùng một giờ** có đổi không? Gọi lại sau ~12 giờ thì sao? Đổi bao nhiêu?
-  → **Chưa có kết quả.** Mới có 1 snapshot (`aq_ha_noi_20261216T072051Z.json`); cần chạy lại mục 1 + ô 3a sau ~1 giờ và ~12 giờ rồi chạy 3b. *(notebook mục 3)*
+- [x] Gọi lại sau 1 giờ, giá trị của **cùng một giờ** có đổi không? Gọi lại sau ~12 giờ thì sao? Đổi bao nhiêu?
+  → **Sau ~1 giờ: không đổi gì.** Snapshot notebook 07:20 UTC so với bronze 08:13 và 08:39 UTC ngày 16/12: 109–110 giờ chung, **0 giờ khác** ở cả 7 biến.
+  → **Sau ~17 giờ** (08:39 UTC 16/12 → 01:37 UTC 17/12, đã qua ít nhất một lần cập nhật mô hình): 101–110/133 giờ chung bị đổi. `us_aqi` lệch trung bình 3,7, tối đa 9; PM2.5 lệch trung bình 2,3 µg/m³, tối đa 9,1. Phần lớn thay đổi nằm ở **các giờ dự báo**.
+  Với các giờ **đã qua ở cả hai lần lấy** (≤ 16/12 08:00 UTC): chỉ **8 giờ gần nhất (16/12 00:00 → 07:00 UTC)** bị sửa, PM2.5 lệch tối đa 2,3, `us_aqi` tối đa 1. Các giờ của ngày 15/12 giữ nguyên.
+  Chưa đo đúng mốc 12 giờ vì không có lần chạy nào trong đêm (chưa đăng ký lịch chạy). *(so trên bronze + snapshot `data/exploration/aq_ha_noi_20261217T013709Z.json`)*
+  **Hệ quả:** (1) gọi mỗi giờ trong cùng một lần cập nhật mô hình thì nhận lại dữ liệu y hệt; (2) bản cập nhật mới sửa cả vài giờ vừa qua, nên phải lấy lại `past_days=1` và để giá trị mới ghi đè (D11, D12).
 - [x] Vẽ PM2.5 Hà Nội theo giờ: có thấy dạng bậc hoặc nội suy theo bước 3 giờ không?
   → **Không thấy bậc, và không phải nội suy tuyến tính.** Trị tuyệt đối sai phân bậc hai trung bình gần như nhau ở mọi giờ: 0,78 (giờ UTC chia hết cho 3) / 0,87 / 0,81. Nếu là nội suy tuyến tính từ bước 3 giờ thì hai nhóm sau phải ≈ 0. Đường cong trơn. *(notebook mục 4)*
   Lưu ý: phép thử này **không loại trừ** nội suy dạng đường cong trơn (spline/Hermite) từ bước 3 giờ gốc mà docs ghi. Kết luận đúng: "không phải nội suy tuyến tính; có thể vẫn là nội suy trơn từ bước 3 giờ".
@@ -92,7 +96,7 @@ Tài liệu: <https://open-meteo.com/en/docs> (đọc ngày 2026-12-15). Endpoin
 - `models`: mặc định **best match**. Open-Meteo kết hợp các mô hình phù hợp nhất cho toạ độ. Nền là ba mô hình toàn cầu DWD ICON, NOAA GFS, ECMWF IFS; mô hình khu vực độ phân giải cao được ưu tiên nếu toạ độ nằm trong vùng phủ (châu Âu, Bắc Mỹ, Nhật Bản…). **Việt Nam thuộc nhóm "Everywhere else → Global models only"**: chỉ có ICON + GFS + IFS, không có mô hình khu vực → không bắt được hiện tượng rất cục bộ (mưa rào cấp quận).
 - [x] (notebook) So `best_match` với `models=ecmwf_ifs` cho Hà Nội; chênh lệch nhỏ thì giữ `best_match`, ghi lý do vào `decisions.md`.
   → **Trùng khớp hoàn toàn**: 168/168 giờ, sai lệch 0 ở cả 5 biến, không null. *(notebook mục 7a)* Ở Việt Nam, `best_match` hiện chính là ECMWF IFS.
-  **Đề xuất:** đặt tường minh `models=ecmwf_ifs`. Kết quả không đổi nhưng không bị ảnh hưởng nếu Open-Meteo đổi cách chọn `best_match`. Chờ chốt vào `decisions.md`.
+  **Đề xuất:** đặt tường minh `models=ecmwf_ifs`. Kết quả không đổi nhưng không bị ảnh hưởng nếu Open-Meteo đổi cách chọn `best_match`. → Đã chốt ở `decisions.md` D10.
 - Các API theo quốc gia (MeteoSwiss, JMA…) không cần dùng: MeteoSwiss không phủ Việt Nam; JMA chỉ có GSM (~55 km, bước 6 giờ) cho Việt Nam.
 - `forecast_days`: 0–16 (mặc định 7). `past_days`: 0–92 (mặc định 0). Mặc định trả **168 giờ, bắt đầu từ 0:00 hôm nay**.
 - `timezone`: mặc định GMT. `cell_selection`: mặc định `land`.
@@ -102,8 +106,11 @@ Tài liệu: <https://open-meteo.com/en/docs> (đọc ngày 2026-12-15). Endpoin
 ### Cần tự kiểm chứng (notebook)
 - [x] Một lần gọi mặc định trả bao nhiêu dòng; giá trị đầu tiên (00:00 UTC hôm nay) có đủ hay bị null?
   → **168 dòng** (16/12 00:00 → 22/12 23:00 UTC). Giá trị lúc 00:00 có đủ cả 5 biến; **không có null** trong toàn bộ 168 giờ. *(notebook mục 7a)*
-- [ ] Gọi lại sau 1 giờ, giá trị của cùng một giờ có đổi không?
-  → **Chưa kiểm chứng.** Đã thêm mục 7a' vào notebook (lưu + so snapshot Forecast). Chạy lại sau ~1 giờ và ~6 giờ (ECMWF IFS cập nhật 6 giờ/lần). *(notebook mục 7a')*
+- [x] Gọi lại sau 1 giờ, giá trị của cùng một giờ có đổi không?
+  → **Trong cùng một lần cập nhật mô hình: không đổi.** Bronze 08:13 và 08:39 UTC ngày 16/12: 240 giờ chung, 0 giờ khác ở cả 5 biến. Lưu ý: hai lần này chỉ cách nhau **26 phút**, chưa đo đúng 1 giờ.
+  → **Sau ~17 giờ** (qua vài lần cập nhật 6 giờ/lần của ECMWF IFS): 96 giờ chung, nhiệt độ đổi ở 95 giờ (lệch trung bình 0,67 °C, tối đa 1,8), độ ẩm lệch tối đa 8 %, mưa tối đa 0,8 mm, gió tối đa 5,7 km/h.
+  Với các giờ **đã qua ở cả hai lần lấy** (≤ 16/12 08:00 UTC): nhiệt độ đổi ở **cả 33 giờ** nhưng rất ít (trung bình 0,15 °C, tối đa 0,9); độ ẩm, mưa, gió chỉ đổi ở 1–3 giờ gần nhất. Nghĩa là Forecast API cũng sửa lại các giờ đã qua khi có bản mô hình mới. *(so trên bronze + snapshot `data/exploration/weather_ha_noi_20261217T013709Z.json`)*
+  **Hệ quả:** giữ `past_days=7` và ghi đè theo lần lấy mới nhất (D11, D12); khi ERA5 có dữ liệu thì ERA5 thay thế hẳn.
 - [x] Toạ độ trong phản hồi lệch bao nhiêu so với toạ độ đã gửi?
   → Hà Nội: gửi 21,0285, 105,8542 → nhận 21,05448, 105,898476, **lệch ~5,4 km** (khớp lưới IFS ~9 km). *(notebook mục 7a)*
 
@@ -133,7 +140,7 @@ Dữ liệu tái phân tích (reanalysis): kết hợp quan trắc trạm, máy 
 - Nhiều toạ độ trong một request: được.
 - Dữ liệu của hôm qua thì dùng `past_days` của Forecast API (Archive trễ vài ngày).
 
-### Hệ quả thiết kế (đề xuất, chờ chốt vào `decisions.md`)
+### Hệ quả thiết kế (đã chốt ở `decisions.md` D10, D11, D12)
 - Backfill thời tiết bằng Archive, **cố định một mô hình** (ví dụ `models=era5_seamless` hoặc `era5`) để chuỗi dữ liệu nhất quán. Không để mặc định, vì có thể trộn các nguồn khác nhau.
 - Archive (`era5`) trễ **6 ngày** theo đo thực tế (docs ghi 5), nên ít nhất 7 ngày gần nhất phải lấy từ Forecast API (`past_days` ≥ 7). Silver thời tiết sẽ có hai nguồn → thêm cột `source` (`archive` / `forecast`); khi Archive có dữ liệu cho một giờ thì ưu tiên Archive.
 - Backfill thời tiết nên bắt đầu cùng mốc với không khí (`2022-08-04`) để hai bảng fact khớp nhau khi phân tích tác động thời tiết.
@@ -153,5 +160,14 @@ Dữ liệu tái phân tích (reanalysis): kết hợp quan trắc trạm, máy 
   Lưu ý: so với Archive `era5` thì sẽ lệch cỡ mức ở mục 7c (~1 °C nhiệt độ). **Hệ quả:** nếu backfill bằng `era5` rồi nối Forecast cho các ngày gần nhất, chuỗi sẽ có **chỗ gãy** ở điểm nối → cột `source` là bắt buộc. Khi ERA5 có dữ liệu cho những ngày đó thì ghi đè để chuỗi lịch sử đồng nhất.
 
 ## Kết luận cho thiết kế bronze/silver
-- (docs) Mô hình cập nhật mỗi 12 giờ, nên gọi mỗi giờ phần lớn sẽ nhận lại dữ liệu y hệt. Vẫn giữ lịch gọi mỗi giờ (để bắt kịp bản cập nhật sớm và để luyện tính idempotent), nhưng cân nhắc chỉ ghi bronze khi nội dung khác lần trước → chờ kết quả kiểm chứng ở trên rồi chốt vào `decisions.md`.
--
+Các quyết định đã chốt trong `decisions.md`; tóm tắt lý do lấy từ kết quả khám phá ở trên:
+
+- **Lưu UTC, hiển thị giờ Việt Nam** (D1): mọi request dùng `timezone=GMT`, `utc_offset_seconds` khác 0 thì từ chối.
+- **Bronze giữ nguyên phản hồi mỗi lần gọi**, phân vùng theo ngày lấy (D2). Gọi mỗi giờ trong cùng một lần cập nhật mô hình nhận lại dữ liệu y hệt, nên phần lớn file bronze trùng nội dung. Vẫn ghi đủ vì dung lượng nhỏ (~68 file/giờ) và giữ được dấu vết từng lần lấy; chưa cần cơ chế "chỉ ghi khi khác".
+- **Silver phân vùng theo ngày quan trắc (UTC), khoá `(location_id, observed_at)`** (D2, D3). Một giờ được lấy nhiều lần và **giá trị có thể bị sửa** ở lần cập nhật mô hình sau, kể cả các giờ vừa qua → mỗi cột lấy giá trị khác null của lần lấy mới nhất (D12).
+- **Không ghi đè bằng null** (D12): cuối chuỗi dự báo có ~11 giờ null.
+- **Cửa sổ lấy dữ liệu** (D11): không khí `past_days=1` để nhận bản sửa của các giờ vừa qua; thời tiết `past_days=7` để phủ khoảng trễ 6 ngày của ERA5.
+- **Hai nguồn thời tiết, ưu tiên ERA5** (D10, D12): Forecast/Archive mặc định là IFS và lệch ERA5 ~1 °C, nên chuỗi lịch sử dùng ERA5, các ngày gần nhất dùng Forecast; cột `source` ghi rõ nguồn.
+- **Không khí bắt đầu từ 2022-08-04** (D14); giờ toàn null bị bỏ.
+- **Làm sạch** (D13): chưa thấy giá trị âm, nhưng vẫn đổi giá trị ngoài khoảng hợp lệ thành null để phòng thay đổi phía API.
+- **Lưu ý khi diễn giải:** CAMS Global ~45 km là ước tính theo vùng, không phải số đo trạm; ghi rõ trên dashboard và tin nhắn bot.
