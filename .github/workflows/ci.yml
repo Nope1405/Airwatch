@@ -1,0 +1,88 @@
+# CI: chạy mỗi lần push hoặc mở pull request vào main.
+# PostgreSQL là service tạm trên máy của GitHub; mật khẩu dưới đây chỉ dùng trong CI.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  POSTGRES_HOST: localhost
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: airwatch
+  POSTGRES_PASSWORD: ci-only-password
+  DWH_DB: airwatch_dwh
+  APP_DB: airwatch_app
+  TEST_DB: airwatch_test
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    name: Lint, test, migration, dbt
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: airwatch
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: airwatch_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U airwatch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dbt.txt
+
+      - name: Cài thư viện
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m venv .venv-dbt
+          .venv-dbt/bin/pip install -r requirements-dbt.txt
+
+      - name: Tạo database airwatch_dwh, airwatch_app
+        env:
+          PGPASSWORD: ci-only-password
+        run: |
+          psql -h localhost -U airwatch -d airwatch_test -c "CREATE DATABASE airwatch_dwh"
+          psql -h localhost -U airwatch -d airwatch_test -c "CREATE DATABASE airwatch_app"
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Pytest (gồm test tích hợp với PostgreSQL)
+        run: pytest -o addopts="" -q -rs
+
+      - name: Alembic (áp migration, kiểm tra model khớp migration)
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: dbt build trên kho rỗng (bắt lỗi SQL, ref, test cấu trúc)
+        run: |
+          python -c "from pipelines.load import ensure_raw_tables, get_engine; ensure_raw_tables(get_engine())"
+          python -m pipelines.dbt_runner build

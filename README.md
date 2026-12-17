@@ -1,5 +1,7 @@
 # AirWatch VN
 
+[![CI](https://github.com/Nope1405/Airwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/Nope1405/Airwatch/actions/workflows/ci.yml)
+
 Hệ thống theo dõi, phân tích và cảnh báo chất lượng không khí cho 34 tỉnh thành Việt Nam:
 pipeline dữ liệu theo giờ → data lake (bronze/silver) → kho dữ liệu PostgreSQL + dbt →
 REST API (FastAPI), bot Telegram gửi cảnh báo, và dashboard.
@@ -88,6 +90,8 @@ Tạo bot: nhắn **@BotFather** trên Telegram → `/newbot` → đặt tên �
 Pipeline mỗi giờ tự gửi cảnh báo sau `dbt build`; bot chỉ cần chạy để trả lời lệnh.
 
 Chạy test: `pytest` (test với PostgreSQL thật dùng database `airwatch_test`, tự bỏ qua nếu chưa có `.env`) · Kiểm tra code: `ruff check .`
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) chạy mỗi lần push: ruff, pytest với PostgreSQL tạm, `alembic check`, `dbt build` trên kho rỗng.
 
 ## Cấu trúc thư mục
 

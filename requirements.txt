@@ -1,6 +1,5 @@
-# Thư viện cho GĐ 0-2 (pipeline). Sau khi cài xong lần đầu, chạy:
-#   pip freeze > requirements.lock.txt
-# và commit file lock để máy Docker cài đúng phiên bản.
+# Thư viện của dự án. requirements.lock.txt là pip freeze trên Windows (có gói chỉ chạy trên
+# Windows như pywinpty), nên CI/Linux cài từ file này; GĐ 4 sẽ tạo lock riêng cho Linux.
 # dbt cài ở venv riêng (.venv-dbt): pip install -r requirements-dbt.txt
 httpx>=0.27
 tenacity>=8.2
