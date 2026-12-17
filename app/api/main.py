@@ -12,6 +12,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -120,17 +121,22 @@ def _start_of_day_vn(day: date) -> datetime:
 
 
 # ---------------------------------------------------------------- endpoint
-@app.get("/health")
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse("/docs")
+
+
+@app.get("/health", tags=["Hệ thống"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/locations", response_model=list[Location])
+@app.get("/locations", response_model=list[Location], tags=["Địa điểm"])
 def locations(dwh: DwhDep):
     return dwh.locations()
 
 
-@app.get("/aqi/latest", response_model=list[LatestAqi])
+@app.get("/aqi/latest", response_model=list[LatestAqi], tags=["Chất lượng không khí"])
 def aqi_latest(dwh: DwhDep, location_id: str | None = None):
     """Chỉ số mới nhất (giờ đã qua). Bỏ location_id để lấy cả 34 tỉnh, AQI cao trước."""
     if location_id:
@@ -138,7 +144,7 @@ def aqi_latest(dwh: DwhDep, location_id: str | None = None):
     return dwh.latest(location_id)
 
 
-@app.get("/aqi/history", response_model=list[HistoryAqi])
+@app.get("/aqi/history", response_model=list[HistoryAqi], tags=["Chất lượng không khí"])
 def aqi_history(
     dwh: DwhDep,
     location_id: str,
@@ -158,27 +164,29 @@ def aqi_history(
                        _start_of_day_vn(to + timedelta(days=1)))
 
 
-@app.get("/aqi/forecast", response_model=list[ForecastAqi])
+@app.get("/aqi/forecast", response_model=list[ForecastAqi], tags=["Chất lượng không khí"])
 def aqi_forecast(dwh: DwhDep, location_id: str,
                  hours: Annotated[int, Query(ge=1, le=120)] = 48):
     _require_location(dwh, location_id)
     return dwh.forecast(location_id, hours)
 
 
-@app.get("/rankings", response_model=list[Ranking])
+@app.get("/rankings", response_model=list[Ranking], tags=["Chất lượng không khí"])
 def rankings(dwh: DwhDep, days: Annotated[int, Query(ge=1, le=365)] = 7):
     """Xếp hạng tỉnh theo AQI trung bình `days` ngày đã qua, ô nhiễm nhất trước."""
     return dwh.rankings(days)
 
 
-@app.post("/subscriptions", response_model=SubscriptionOut, status_code=status.HTTP_201_CREATED)
+@app.post("/subscriptions", response_model=SubscriptionOut,
+          status_code=status.HTTP_201_CREATED, tags=["Đăng ký cảnh báo"])
 def create_subscription(body: SubscriptionIn, session: SessionDep, dwh: DwhDep):
     _require_location(dwh, body.location_id)
     return repository.subscribe(session, body.telegram_chat_id, body.location_id,
                                 body.aqi_threshold, body.display_name)
 
 
-@app.delete("/subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
+@app.delete("/subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT,
+            tags=["Đăng ký cảnh báo"])
 def delete_subscription(subscription_id: int, session: SessionDep) -> None:
     """Huỷ đăng ký (giữ bản ghi với is_active = false)."""
     if not repository.deactivate(session, subscription_id):

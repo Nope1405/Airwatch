@@ -34,6 +34,11 @@ def query(sql: str, **params) -> pd.DataFrame:
         return pd.read_sql(text(sql), conn, params=params)
 
 
+def short_name(province_name: str) -> str:
+    """Tên ngắn để vừa bảng và nhãn biểu đồ: 'Thành phố Hà Nội' -> 'Hà Nội'."""
+    return province_name.removeprefix("Thành phố ")
+
+
 def hex_to_rgb(color: str) -> list[int]:
     color = color.lstrip("#")
     return [int(color[i : i + 2], 16) for i in (0, 2, 4)]
@@ -51,6 +56,7 @@ except Exception as exc:  # noqa: BLE001
     st.stop()
 
 latest["region_name"] = latest["region"].map(REGIONS)
+latest["short_name"] = latest["province_name"].map(short_name)
 tz = get_settings().display_timezone
 
 # ---------------------------------------------------------------- sidebar
@@ -79,14 +85,17 @@ view = latest[latest["region_name"].isin(regions)]
 # ---------------------------------------------------------------- chỉ số chính
 st.title("Chất lượng không khí Việt Nam")
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("AQI trung bình hiện tại", f"{view['us_aqi'].mean():.0f}")
+c1.metric("AQI trung bình", f"{view['us_aqi'].mean():.0f}",
+          help="Trung bình AQI hiện tại của các tỉnh đang chọn")
 worst = view.iloc[0]
-c2.metric(f"Cao nhất: {worst['province_name']}", f"{worst['us_aqi']:.0f}")
-c3.metric("Tỉnh trên 100 (kém trở lên)", int((view["us_aqi"] > 100).sum()))
-c4.metric("Tỉnh ở mức Tốt", int((view["us_aqi"] <= 50).sum()))
+c2.metric("Cao nhất", f"{worst['us_aqi']:.0f}", help=worst["province_name"])
+c2.caption(worst["short_name"])
+c3.metric("Tỉnh AQI > 100", int((view["us_aqi"] > 100).sum()),
+          help="Từ mức 'Kém với nhóm nhạy cảm' trở lên")
+c4.metric("Tỉnh mức Tốt", int((view["us_aqi"] <= 50).sum()), help="AQI từ 0 đến 50")
 
 # ---------------------------------------------------------------- bản đồ + bảng hiện tại
-left, right = st.columns([3, 2])
+left, right = st.columns([1, 1])
 with left:
     st.subheader("Bản đồ AQI hiện tại")
     points = view.assign(
@@ -109,19 +118,22 @@ with left:
 with right:
     st.subheader("Hiện tại theo tỉnh")
     st.dataframe(
-        view[["province_name", "us_aqi", "category_name", "pm2_5"]].rename(columns={
-            "province_name": "Tỉnh/thành", "us_aqi": "AQI", "category_name": "Mức",
+        view[["short_name", "us_aqi", "pm2_5", "category_name"]].rename(columns={
+            "short_name": "Tỉnh/thành", "us_aqi": "AQI", "category_name": "Mức",
             "pm2_5": "PM2.5",
         }),
-        hide_index=True, height=560,
-        column_config={"AQI": st.column_config.NumberColumn(format="%.0f"),
-                       "PM2.5": st.column_config.NumberColumn(format="%.1f")},
+        hide_index=True, height=560, width="stretch",
+        column_config={
+            "AQI": st.column_config.NumberColumn(format="%.0f", width="small"),
+            "PM2.5": st.column_config.NumberColumn(format="%.0f", width="small"),
+        },
     )
 
 # ---------------------------------------------------------------- xếp hạng 7 ngày
 st.subheader("Xếp hạng 7 ngày qua (AQI trung bình theo ngày)")
 ranking = query("select * from marts.mart_province_ranking order by rank_7d")
 ranking["Vùng"] = ranking["region"].map(REGIONS)
+ranking["short_name"] = ranking["province_name"].map(short_name)
 ranking = ranking[ranking["Vùng"].isin(regions)].dropna(subset=["avg_aqi_7d"])
 if ranking.empty:
     st.info("Chưa đủ dữ liệu các ngày đã qua. Chạy backfill để có lịch sử.")
@@ -129,7 +141,7 @@ else:
     st.altair_chart(
         alt.Chart(ranking).mark_bar().encode(
             x=alt.X("avg_aqi_7d:Q", title="AQI trung bình 7 ngày"),
-            y=alt.Y("province_name:N", sort="-x", title=None),
+            y=alt.Y("short_name:N", sort="-x", title=None),
             color=alt.Color("Vùng:N", scale=alt.Scale(domain=list(REGIONS.values()),
                                                      range=["#4c78a8", "#f58518", "#54a24b"])),
             tooltip=[alt.Tooltip("province_name", title="Tỉnh/thành"),
