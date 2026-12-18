@@ -33,8 +33,18 @@ Chi tiết: [docs/architecture.md](docs/architecture.md) · Quyết định thi�
 - [ ] **GĐ 1** – Extract, bronze → silver, backfill, chạy theo giờ
 - [ ] **GĐ 2** – DWH, dbt, data quality, dashboard
 - [ ] **GĐ 3** – FastAPI, bot Telegram, job cảnh báo
-- [ ] **GĐ 4** – Docker Compose, MinIO, Airflow
+- [ ] **GĐ 4** – Docker Compose, lake S3, Airflow
 - [ ] **GĐ 5** – CI/CD, monitoring, hoàn thiện
+
+## Chạy bằng Docker
+
+```bash
+git clone https://github.com/Nope1405/Airwatch.git && cd Airwatch
+make up
+```
+
+Dashboard http://localhost:8501 · API http://localhost:8000/docs · Airflow http://localhost:8080.
+Hướng dẫn đầy đủ: [docker/README.md](docker/README.md).
 
 ## Cài đặt (Windows, không Docker)
 
@@ -96,13 +106,14 @@ CI (GitHub Actions, `.github/workflows/ci.yml`) chạy mỗi lần push: ruff, p
 ## Cấu trúc thư mục
 
 ```
-pipelines/      Phần DE: config, storage, extract, transform, load, backfill, run
+pipelines/      Phần DE: config, storage, extract, transform, load, backfill, run, tasks
 dbt/airwatch/   Model staging → intermediate → marts, seeds (locations.csv 34 tỉnh, ngưỡng AQI), tests
 app/            Phần SE (GĐ 3): api, bot, alerts, migrations, tests
 dashboard/      Streamlit
 scripts/        run_hourly.ps1, register_task.ps1, dbt.ps1
 docs/           decisions.md, data_exploration.md, architecture.md
 notebooks/      Khám phá dữ liệu
-docker/         (GĐ 4) Dockerfile, docker-compose
+docker/         Dockerfile, script khởi tạo (docker-compose.yml, Makefile ở gốc repo)
+airflow/dags/   DAG airwatch_hourly, airwatch_backfill
 data/           Data lake local – không commit
 ```

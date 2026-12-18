@@ -32,6 +32,12 @@ class Settings(BaseSettings):
 
     # Data lake: đường dẫn local (tương đối so với gốc repo) hoặc URL như s3://lake
     lake_path: str = "./data/lake"
+    # Object storage khi LAKE_PATH=s3://... (MinIO trong Docker, hoặc S3). Để trống endpoint
+    # = AWS S3 thật. Tên biến AWS_* là tên chuẩn mà boto/s3fs cũng hiểu.
+    s3_endpoint_url: str = ""
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    aws_region: str = "us-east-1"
     locations_csv: Path = PROJECT_ROOT / "dbt" / "airwatch" / "seeds" / "locations.csv"
 
     # Lưu trữ luôn là UTC; múi giờ này chỉ dùng khi hiển thị (decisions.md D1)

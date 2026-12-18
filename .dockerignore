@@ -1,0 +1,21 @@
+# Chỉ gửi code vào image: bí mật, dữ liệu, venv và file sinh ra ở máy dev thì không.
+.git
+.github
+.env
+.env.*
+!.env.example
+.venv*
+venv
+data
+logs
+notebooks
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+dbt/airwatch/target
+dbt/airwatch/logs
+dbt/airwatch/.user.yml
+.claude
+*.md
+!dbt/**/*.md

@@ -25,6 +25,42 @@ def lake(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.fixture(scope="session")
+def s3_server():
+    """S3 giả lập bằng moto (chạy trong tiến trình test), thay cho MinIO."""
+    moto_server = pytest.importorskip("moto.server")
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = moto_server.ThreadedMotoServer(ip_address="127.0.0.1", port=port)
+    server.start()
+    yield f"http://127.0.0.1:{port}"
+    server.stop()
+
+
+@pytest.fixture
+def s3_lake(s3_server, monkeypatch):
+    monkeypatch.setenv("LAKE_PATH", "s3://lake")
+    monkeypatch.setenv("S3_ENDPOINT_URL", s3_server)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    monkeypatch.setenv("REQUESTS_PER_SECOND", "1000")
+    get_settings.cache_clear()
+    import boto3
+
+    s3 = boto3.resource("s3", endpoint_url=s3_server, region_name="us-east-1",
+                        aws_access_key_id="test", aws_secret_access_key="test")
+    bucket = s3.Bucket("lake")
+    if bucket.creation_date:
+        bucket.objects.all().delete()
+    else:
+        bucket.create()  # MinIO: service minio-init tạo bucket này
+    yield "s3://lake"
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def sleeps(monkeypatch):
     """Ghi lại các lần sleep thay vì chờ thật."""

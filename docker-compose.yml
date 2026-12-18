@@ -1,0 +1,248 @@
+# AirWatch VN chạy bằng Docker (GĐ 4).  Lệnh hằng ngày: xem Makefile và docker/README.md.
+#
+#   make up        dựng toàn bộ hệ thống
+#   make down      dừng (giữ dữ liệu)
+#
+# Mọi giá trị đều có mặc định cho máy dev, nên clone về là `make up` được ngay. Muốn đổi mật
+# khẩu hay thêm token bot: sửa .env (copy từ .env.example). KHÔNG commit .env.
+#
+# Cổng trên máy host:
+#   8000 API (FastAPI)   8501 dashboard   8080 Airflow   9001 console lake   5433 PostgreSQL
+#   3000 Metabase (chỉ khi bật profile bi)
+
+name: airwatch
+
+x-env-file: &env-file
+  env_file:
+    - path: .env
+      required: false
+
+# Cấu hình chung cho mọi container chạy code AirWatch. Các biến ở đây ghi đè giá trị trong .env
+# (.env của máy dev trỏ localhost và thư mục local; trong Docker phải trỏ tên service).
+x-airwatch-env: &airwatch-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-airwatch}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airwatch_dev}
+  DWH_DB: airwatch_dwh
+  APP_DB: airwatch_app
+  TEST_DB: airwatch_test
+  LAKE_PATH: s3://lake
+  S3_ENDPOINT_URL: http://lake:9000
+  AWS_ACCESS_KEY_ID: ${LAKE_ACCESS_KEY:-airwatch}
+  AWS_SECRET_ACCESS_KEY: ${LAKE_SECRET_KEY:-airwatch_dev_secret}
+  AWS_REGION: us-east-1
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TZ: UTC
+
+x-app: &app
+  <<: *env-file
+  image: airwatch-app:local
+  build:
+    context: .
+    dockerfile: docker/app.Dockerfile
+  environment: *airwatch-env
+  restart: unless-stopped
+
+x-airflow: &airflow
+  <<: *env-file
+  image: airwatch-airflow:local
+  build:
+    context: .
+    dockerfile: docker/airflow.Dockerfile
+  environment: &airflow-env
+    <<: *airwatch-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${POSTGRES_USER:-airwatch}:${POSTGRES_PASSWORD:-airwatch_dev}@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-airwatch_dev_jwt_secret_doi_khi_deploy}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - airflow-logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  restart: unless-stopped
+  depends_on: &airflow-depends
+    postgres:
+      condition: service_healthy
+    airflow-init:
+      condition: service_completed_successfully
+
+services:
+  # ---------------------------------------------------------------- lưu trữ
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-airwatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airwatch_dev}
+      POSTGRES_DB: airwatch_dwh
+      TZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d airwatch_dwh"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Data lake: object storage tương thích S3 (decisions.md D19: RustFS thay MinIO)
+  lake:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${LAKE_ACCESS_KEY:-airwatch}
+      RUSTFS_SECRET_KEY: ${LAKE_SECRET_KEY:-airwatch_dev_secret}
+    volumes:
+      - lake-data:/data
+    ports:
+      - "${LAKE_CONSOLE_PORT:-9001}:9001"
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- khởi tạo (chạy rồi thoát)
+  init:
+    <<: *app
+    command: ["sh", "docker/init.sh"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      lake:
+        condition: service_started
+
+  # ---------------------------------------------------------------- ứng dụng
+  api:
+    <<: *app
+    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  dashboard:
+    <<: *app
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0",
+              "--server.port=8501", "--server.headless=true"]
+    ports:
+      - "${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # Bot cần TELEGRAM_BOT_TOKEN: `make up` tự bật profile này khi .env có token
+  bot:
+    <<: *app
+    command: ["python", "-m", "app.bot.main"]
+    profiles: ["bot"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # Bộ test (make test): image có pytest, chạy với database airwatch_test
+  test:
+    <<: *app
+    image: airwatch-app-test:local
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      target: test
+    environment:
+      <<: *airwatch-env
+      LAKE_PATH: /tmp/lake  # test tự dựng lake tạm (local hoặc S3 giả lập), không đụng lake thật
+    profiles: ["test"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- Airflow 3 (điều phối)
+  airflow-init:
+    <<: *airflow
+    entrypoint: /bin/bash
+    command: ["-c", "mkdir -p /opt/airflow/logs && chown -R ${AIRFLOW_UID:-50000}:0 /opt/airflow/logs && /entrypoint airflow version"]
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+    user: "0:0"
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+
+  airflow-apiserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ---------------------------------------------------------------- BI (tuỳ chọn)
+  metabase:
+    image: metabase/metabase:v0.65.10.4
+    profiles: ["bi"]
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: ${POSTGRES_USER:-airwatch}
+      MB_DB_PASS: ${POSTGRES_PASSWORD:-airwatch_dev}
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  lake-data:
+  airflow-logs:

@@ -98,3 +98,11 @@ Các quyết định dưới đây chốt ở đầu GĐ 1 (2026-12-16), dựa t
 - API, bot và job cảnh báo **chỉ đọc** `marts` của kho, không đọc `raw` hay lake. Kết nối luôn đặt múi giờ phiên là UTC; API trả thời điểm dạng ISO 8601 có `Z`.
 - Job cảnh báo gửi qua Telegram Bot API bằng HTTP, **không cần bot đang chạy**. Bot (long polling) chỉ để trả lời lệnh. Chưa có `TELEGRAM_BOT_TOKEN` thì job tự chạy thử, không gửi.
 - Job cảnh báo lỗi không làm hỏng lần chạy pipeline (dữ liệu đã cập nhật xong), chỉ ghi log.
+
+## D19 – Docker và Airflow (GĐ 4)
+- **Một image cho mọi phần Python** (`docker/app.Dockerfile`): init, API, dashboard, bot cùng một image, khác lệnh chạy. Thư viện cài từ bản khoá `requirements-runtime.lock.txt` (tạo bằng `uv pip compile --universal`, dùng được cả Windows lẫn Linux), dbt ở venv riêng `/opt/dbt` như D7.
+- **Lake là object storage S3**: `LAKE_PATH=s3://lake`, đọc ghi qua `s3fs` trong `pipelines/storage.py`. Nhánh local giữ nguyên cho máy không Docker. Ghi lên S3 là một lần PUT nên đã nguyên tử, không cần file tạm như nhánh local.
+- **RustFS thay MinIO**: từ cuối năm 2025 MinIO ngừng phát hành image cộng đồng trên Docker Hub (`minio/minio` không còn trên Docker Hub), nên dùng RustFS, cũng tương thích S3 và mã nguồn mở. Code chỉ nói giao thức S3 (`S3_ENDPOINT_URL`), đổi sang MinIO, Garage hay AWS S3 không phải sửa code.
+- **Airflow 3, LocalExecutor**: một máy, vài task mỗi giờ thì không cần Celery và Redis. Code AirWatch chạy trong venv riêng trong image Airflow (`AIRWATCH_PYTHON`), task gọi `python -m pipelines.tasks <bước>`: thư viện dự án không xung đột với thư viện của Airflow, và cùng một lệnh chạy được ngoài Airflow.
+- **Trao kết quả giữa các task bằng manifest trong lake** (`runs/<run_ts>.json`), không dùng XCom: danh sách file bronze có thể dài, và manifest để lại dấu vết kiểm tra được. `run_ts` cố định cho mỗi DAG run, nên retry một task cho đúng kết quả cũ.
+- `make up` không cần `.env`: mọi biến có mặc định cho dev, `docker-compose.yml` ghi đè các biến trỏ `localhost`. CI dựng cả stack, chạy test trong container và chạy thử `airwatch_hourly` từ đầu tới cuối.

@@ -56,6 +56,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements.txt
+            requirements-runtime.txt
             requirements-dbt.txt
 
       - name: Cài thư viện
@@ -87,3 +88,64 @@ jobs:
         run: |
           python -c "from pipelines.load import ensure_raw_tables, get_engine; ensure_raw_tables(get_engine())"
           python -m pipelines.dbt_runner build
+
+  docker:
+    name: Docker Compose (build, test, chạy thử pipeline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra docker-compose.yml
+        run: |
+          docker compose version
+          docker compose --profile bot --profile bi --profile test config --quiet
+
+      - name: Build image
+        run: docker compose --profile test build
+
+      - name: make up (giống máy mới clone, không có .env)
+        run: make up
+
+      - name: Chờ các service sẵn sàng
+        run: |
+          wait_for() {  # wait_for <tên> <lệnh kiểm tra>
+            for i in $(seq 1 60); do
+              if sh -c "$2" >/dev/null 2>&1; then echo "$1: sẵn sàng"; return 0; fi
+              sleep 5
+            done
+            echo "$1: không sẵn sàng sau 5 phút"; return 1
+          }
+          wait_for "init" '[ "$(docker inspect -f "{{.State.Status}} {{.State.ExitCode}}" airwatch-init-1)" = "exited 0" ]'
+          wait_for "API" 'curl -fsS http://localhost:8000/health'
+          wait_for "dashboard" 'curl -fsS http://localhost:8501/_stcore/health'
+          wait_for "Airflow" 'curl -fsS http://localhost:8080/api/v2/monitor/health'
+          docker compose ps -a
+
+      - name: DAG import được, không lỗi
+        run: |
+          docker compose exec -T airflow-scheduler airflow dags list-import-errors -o plain | tee import_errors.txt
+          ! grep -q "airwatch" import_errors.txt
+          docker compose exec -T airflow-scheduler airflow dags list -o plain | tee dags.txt
+          grep -q airwatch_hourly dags.txt
+          grep -q airwatch_backfill dags.txt
+
+      - name: make test (pytest trong container)
+        run: make test
+
+      - name: Chạy thử airwatch_hourly từ đầu tới cuối (gọi Open-Meteo thật, vài request)
+        run: |
+          docker compose exec -T airflow-scheduler airflow dags test airwatch_hourly
+          docker compose exec -T postgres psql -U airwatch -d airwatch_dwh -tAc \
+            "select count(*) from raw.air_quality_hourly" | tee rows.txt
+          [ "$(cat rows.txt)" -gt 0 ]
+          docker compose run --rm -T init python -c \
+            "from pipelines import storage as s; f = s.list_files(s.join(s.lake_root(), 'silver')); print(len(f), 'file silver trên lake'); assert f"
+
+      - name: Log khi lỗi
+        if: failure()
+        run: docker compose --profile bot --profile bi --profile test logs --tail=300
+
+      - name: Dọn dẹp
+        if: always()
+        run: docker compose --profile bot --profile bi --profile test down -v
